@@ -575,6 +575,24 @@ def _run_phase1(
                 _emit_report_line(f"{pstr}:{err_line}: ERROR: {msg}", "ERROR")
             state.total_errors += 1
             continue
+        except OSError as exc:
+            msg = f"cannot read input: {exc}"
+            if args.json:
+                state.json_records[path]["error"] = msg
+            else:
+                _emit_report_line(f"check_rst: {path}: ERROR: {msg}", "ERROR")
+            state.total_errors += 1
+            continue
+        try:
+            if not file_whole:
+                _ = document.ranges
+        except RuntimeError as exc:
+            if args.json:
+                state.json_records[path]["error"] = str(exc)
+            else:
+                _emit_report_line(f"check_rst: {path}: ERROR: {exc}", "ERROR")
+            state.total_errors += 1
+            continue
         include_refusals: list[Finding] = []
         if args.fix:
             plan = state.fix_plans[path]

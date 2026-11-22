@@ -273,10 +273,10 @@ def test_requested_unreadable_file_fails_only_its_path(
     monkeypatch.chdir(tmp_git_repo)
     readable = tmp_git_repo / "a-readable.rst"
     unreadable = tmp_git_repo / "z-unreadable.rst"
-    readable.write_text(_title("Visible"), encoding="utf-8")
+    readable.write_text("Visible.\n", encoding="utf-8")
     _git(tmp_git_repo, "add", readable.name)
     _git(tmp_git_repo, "commit", "-m", "readable baseline")
-    malformed_readable = _malformed_title("Expanded visible")
+    malformed_readable = "Visible.  \n"
     readable.write_text(malformed_readable, encoding="utf-8")
 
     def expand(argv: tuple[str, ...]) -> tuple[str, ...]:
@@ -290,10 +290,10 @@ def test_requested_unreadable_file_fails_only_its_path(
     control_bytes = readable.read_bytes()
     readable.write_text(malformed_readable, encoding="utf-8")
 
-    unreadable.write_text(_title("Hidden"), encoding="utf-8")
+    unreadable.write_text("Hidden.\n", encoding="utf-8")
     _git(tmp_git_repo, "add", unreadable.name)
     _git(tmp_git_repo, "commit", "-m", "unreadable baseline", "--", unreadable.name)
-    unreadable.write_text(_malformed_title("Expanded hidden"), encoding="utf-8")
+    unreadable.write_text("Hidden.  \n", encoding="utf-8")
     unreadable.chmod(0)
     try:
         try:

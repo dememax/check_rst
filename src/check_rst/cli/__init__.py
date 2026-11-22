@@ -134,6 +134,7 @@ def _run_fix_only(
 
     plans: list[FixPlan] = []
     errors = 0
+    abort_before_write = False
     for path in files:
         guard = (include_guards or {}).get(path.resolve())
         try:
@@ -154,14 +155,19 @@ def _run_fix_only(
                 "ERROR",
             )
             errors += 1
+            abort_before_write = True
         except OSError as exc:
             _emit_report_line(f"check_rst: {path}: ERROR: cannot read input: {exc}", "ERROR")
+            errors += 1
+        except _helpers._ChangedLineRangesPathError as exc:
+            _emit_report_line(f"check_rst: {path}: ERROR: {exc}", "ERROR")
             errors += 1
         except RuntimeError as exc:
             _emit_report_line(f"check_rst: {path}: ERROR: {exc}", "ERROR")
             errors += 1
+            abort_before_write = True
 
-    if errors:
+    if abort_before_write:
         _print_unjudged_includer_status(unjudged_includers, possible=True)
         _print_fix_only_status(len(files), errors, 0)
         raise SystemExit(1)

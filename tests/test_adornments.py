@@ -2172,42 +2172,21 @@ def test_changed_line_ranges_cache_yields_to_later_git_error(
     for path in (first, second):
         path.write_text("Changed.\n", encoding="utf-8")
     raw_paths = [os.fsencode(path.relative_to(rst_repo)) for path in (first, second)]
-    diff_calls = 0
     patch_calls = 0
+    original_patch = _helpers._changed_line_patch_for_path
 
-    class _DeltaFile:
-        def __init__(self, raw_path: bytes) -> None:
-            self.raw_path = raw_path
+    def patch_with_later_failure(
+        state: _helpers._ChangedLineRangesRoot,
+        relative_raw: bytes,
+        head_id: pygit2.Oid | None,
+    ) -> pygit2.Patch:
+        nonlocal patch_calls
+        patch_calls += 1
+        if relative_raw == raw_paths[1]:
+            raise pygit2.GitError("later requested patch failed")
+        return original_patch(state, relative_raw, head_id)
 
-    class _Delta:
-        def __init__(self, raw_path: bytes) -> None:
-            self.new_file = _DeltaFile(raw_path)
-
-    class _Hunk:
-        new_start = 1
-        new_lines = 1
-
-    class _Patch:
-        hunks = (_Hunk(),)
-
-    class _Diff:
-        @property
-        def deltas(self) -> Iterator[object]:
-            return iter(_Delta(raw_path) for raw_path in raw_paths)
-
-        def __getitem__(self, index: int) -> object:
-            nonlocal patch_calls
-            patch_calls += 1
-            if index == 1:
-                raise pygit2.GitError("later requested patch failed")
-            return _Patch()
-
-    def diff_with_later_failure(self: pygit2.Repository, *_args: object, **_kwargs: object) -> object:
-        nonlocal diff_calls
-        diff_calls += 1
-        return _Diff()
-
-    monkeypatch.setattr(pygit2.Repository, "diff", diff_with_later_failure)
+    monkeypatch.setattr(_helpers, "_changed_line_patch_for_path", patch_with_later_failure)
 
     with _helpers._changed_line_ranges_invocation():
         assert _helpers._changed_line_ranges(first, rst_repo) == [(1, 1)]
@@ -2217,7 +2196,6 @@ def test_changed_line_ranges_cache_yields_to_later_git_error(
         with pytest.raises(RuntimeError, match="git diff failed: later requested patch failed"):
             _helpers._changed_line_ranges(first, rst_repo)
 
-    assert diff_calls == 1
     assert patch_calls == 2
 
 
@@ -2628,38 +2606,20 @@ def test_changed_line_ranges_fails_closed_when_lazy_hunk_loading_races(
     _git(rst_repo, "add", "document.rst")
     _git(rst_repo, "commit", "-m", "base")
     document.write_text(_GOOD_BLOCK + "\nChanged.\n", encoding="utf-8")
-    relative_raw = os.fsencode(document.relative_to(rst_repo))
-
-    class _DeltaFile:
-        raw_path = relative_raw
-
-    class _Delta:
-        new_file = _DeltaFile()
 
     class _Patch:
-        delta = _Delta()
-
         @property
         def hunks(self) -> object:
             raise pygit2.GitError("file changed while loading hunks")
 
-    class _Diff:
-        @property
-        def deltas(self) -> Iterator[object]:
-            return iter([_Delta()])
-
-        def __getitem__(self, index: int) -> object:
-            assert index == 0
-            return _Patch()
-
-    def diff_with_lazy_hunk_failure(
-        self: pygit2.Repository,
-        *_args: object,
-        **_kwargs: object,
+    def patch_with_lazy_hunk_failure(
+        state: _helpers._ChangedLineRangesRoot,
+        relative_raw: bytes,
+        head_id: pygit2.Oid | None,
     ) -> object:
-        return _Diff()
+        return _Patch()
 
-    monkeypatch.setattr(pygit2.Repository, "diff", diff_with_lazy_hunk_failure)
+    monkeypatch.setattr(_helpers, "_changed_line_patch_for_path", patch_with_lazy_hunk_failure)
 
     with pytest.raises(RuntimeError, match="file changed while loading hunks"):
         _helpers._changed_line_ranges(document, rst_repo)

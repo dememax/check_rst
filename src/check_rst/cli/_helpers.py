@@ -58,6 +58,10 @@ _MAX_DOCUTILS_VERSION = (0, 24)
 _MIN_PYGIT2_VERSION = (1, 20, 0)
 
 
+class _ChangedLineRangesPathError(RuntimeError):
+    """A requested path failed without invalidating its repository snapshot."""
+
+
 def _format_docutils_version(version: docutils.VersionInfo) -> str:
     """Render Docutils' structured version fields without trusting its string."""
     prerelease = ""
@@ -406,7 +410,7 @@ class _ChangedLineRangesRoot:
     unborn: bool
     index: pygit2.Index | None = None
     diff: pygit2.Diff | None = None
-    delta_indices: dict[bytes, int] | None = None
+    head_ids: dict[bytes, pygit2.Oid | None] | None = None
     ranges: dict[bytes, tuple[tuple[int, int], ...]] = dataclasses.field(default_factory=dict)
     diff_error: str | None = None
 
@@ -453,27 +457,56 @@ def _invalidate_changed_line_ranges() -> None:
         invocation.roots.clear()
 
 
-def _changed_line_range_diff(state: _ChangedLineRangesRoot) -> tuple[pygit2.Diff, dict[bytes, int]]:
-    """Construct one diff and index only its content-free delta metadata."""
+def _changed_line_range_diff(state: _ChangedLineRangesRoot) -> tuple[pygit2.Diff, dict[bytes, pygit2.Oid | None]]:
+    """Construct one content-free diff and index each tracked path's HEAD blob."""
     if state.diff_error is not None:
         raise RuntimeError(f"git diff failed: {state.diff_error}")
-    if state.diff is not None and state.delta_indices is not None:
-        return state.diff, state.delta_indices
+    if state.diff is not None and state.head_ids is not None:
+        return state.diff, state.head_ids
     assert state.repo is not None
+    assert state.index is not None
     try:
-        diff = state.repo.diff("HEAD", None, context_lines=0, flags=_DIFF_SINCE_HEAD_FLAGS)
-        # Diff construction walks the worktree.  Delta raw paths are metadata;
-        # unlike Patch creation or DiffDelta.is_binary, reading them does not
-        # open file content.  Preserve the first delta for each raw path.
-        delta_indices: dict[bytes, int] = {}
-        for delta_index, delta in enumerate(diff.deltas):
-            delta_indices.setdefault(delta.new_file.raw_path, delta_index)
+        # A tree-to-worktree Diff can open every changed tracked file while it
+        # is constructed, before a requested path is known.  Compare HEAD to
+        # the index instead: that is the one snapshot-level metadata diff, and
+        # requested worktree content is opened only below when its patch is
+        # materialized.  A staged delta supplies the HEAD side; an index entry
+        # supplies it when HEAD and the index agree.
+        diff = state.repo.diff("HEAD", None, cached=True, context_lines=0, flags=_DIFF_SINCE_HEAD_FLAGS)
+        head_ids: dict[bytes, pygit2.Oid | None] = {}
+        for delta in diff.deltas:
+            head_id = None if delta.status == pygit2.enums.DeltaStatus.ADDED else delta.old_file.id
+            head_ids.setdefault(delta.new_file.raw_path, head_id)
+        for entry in state.index:
+            head_ids.setdefault(os.fsencode(entry.path), entry.id)
     except pygit2.GitError as exc:
         state.diff_error = str(exc)
         raise RuntimeError(f"git diff failed: {exc}") from exc
     state.diff = diff
-    state.delta_indices = delta_indices
-    return diff, delta_indices
+    state.head_ids = head_ids
+    return diff, head_ids
+
+
+def _changed_line_patch_for_path(
+    state: _ChangedLineRangesRoot,
+    relative_raw: bytes,
+    head_id: pygit2.Oid | None,
+) -> pygit2.Patch:
+    """Build one HEAD-to-worktree patch without opening any other path."""
+    assert state.repo is not None
+    assert state.worktree_root is not None
+    path = state.worktree_root / os.fsdecode(relative_raw)
+    try:
+        worktree_data = os.fsencode(os.readlink(path)) if path.is_symlink() else path.read_bytes()
+    except FileNotFoundError:
+        worktree_data = None
+    head_blob = None
+    if head_id is not None:
+        head_object = state.repo[head_id]
+        if not isinstance(head_object, pygit2.Blob):
+            raise pygit2.GitError("HEAD entry for requested path is not a blob")
+        head_blob = head_object
+    return pygit2.Patch.create_from(head_blob, worktree_data, context_lines=0)
 
 
 def _changed_line_ranges_for_path(state: _ChangedLineRangesRoot, relative_raw: bytes) -> tuple[tuple[int, int], ...]:
@@ -483,14 +516,17 @@ def _changed_line_ranges_for_path(state: _ChangedLineRangesRoot, relative_raw: b
     if relative_raw in state.ranges:
         return state.ranges[relative_raw]
     try:
-        diff, delta_indices = _changed_line_range_diff(state)
-        delta_index = delta_indices.get(relative_raw)
-        patch = None if delta_index is None else diff[delta_index]
+        _diff, head_ids = _changed_line_range_diff(state)
+        patch = _changed_line_patch_for_path(state, relative_raw, head_ids[relative_raw])
         ranges: list[tuple[int, int]] = []
-        if patch is not None:
-            for hunk in patch.hunks:
-                start, count = hunk.new_start, hunk.new_lines
-                ranges.append((start, start + count - 1) if count > 0 else (start, start + 1))
+        for hunk in patch.hunks:
+            start, count = hunk.new_start, hunk.new_lines
+            ranges.append((start, start + count - 1) if count > 0 else (start, start + 1))
+    except OSError as exc:
+        # Worktree access is specific to this requested path.  Do not poison
+        # the shared metadata snapshot or cache a result: another path remains
+        # usable, and retrying this one must try the same fail-closed route.
+        raise _ChangedLineRangesPathError(f"git diff failed: {exc}") from exc
     except pygit2.GitError as exc:
         state.diff_error = str(exc)
         raise RuntimeError(f"git diff failed: {exc}") from exc
