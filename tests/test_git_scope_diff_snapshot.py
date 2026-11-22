@@ -222,6 +222,7 @@ def test_unrelated_unreadable_file_does_not_affect_git_scoped_run(
     expanded_argv = tuple(selected.name if item == "{file}" else item for item in argv)
 
     expected = _run_capturing_oserror(monkeypatch, capsys, *expanded_argv)
+    assert expected[2] is None
     expected_bytes = selected.read_bytes()
     selected.write_text(malformed, encoding="utf-8")
     unreadable = tmp_git_repo / unreadable_name
@@ -241,3 +242,113 @@ def test_unrelated_unreadable_file_does_not_affect_git_scoped_run(
 
     assert actual == expected, row
     assert selected.read_bytes() == expected_bytes
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("row", "control_argv", "combined_argv", "readable_display", "unreadable_display"),
+    [
+        ("bare-check", ("check",), ("check",), "absolute", "absolute"),
+        (
+            "git-scope-check",
+            ("check", "--git-scope", "{readable}"),
+            ("check", "--git-scope", "{readable}", "{unreadable}"),
+            "relative",
+            "relative",
+        ),
+        ("bare-fix-fast", ("fix", "--fast"), ("fix", "--fast"), "absolute", "absolute"),
+    ],
+    ids=["bare-check", "git-scope-check", "bare-fix-fast"],
+)
+def test_requested_unreadable_file_fails_only_its_path(
+    tmp_git_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    row: str,
+    control_argv: tuple[str, ...],
+    combined_argv: tuple[str, ...],
+    readable_display: str,
+    unreadable_display: str,
+) -> None:
+    monkeypatch.chdir(tmp_git_repo)
+    readable = tmp_git_repo / "a-readable.rst"
+    unreadable = tmp_git_repo / "z-unreadable.rst"
+    readable.write_text(_title("Visible"), encoding="utf-8")
+    _git(tmp_git_repo, "add", readable.name)
+    _git(tmp_git_repo, "commit", "-m", "readable baseline")
+    malformed_readable = _malformed_title("Expanded visible")
+    readable.write_text(malformed_readable, encoding="utf-8")
+
+    def expand(argv: tuple[str, ...]) -> tuple[str, ...]:
+        return tuple(
+            readable.name if item == "{readable}" else unreadable.name if item == "{unreadable}" else item
+            for item in argv
+        )
+
+    control = _run_capturing_oserror(monkeypatch, capsys, *expand(control_argv))
+    assert control[2] is None
+    control_bytes = readable.read_bytes()
+    readable.write_text(malformed_readable, encoding="utf-8")
+
+    unreadable.write_text(_title("Hidden"), encoding="utf-8")
+    _git(tmp_git_repo, "add", unreadable.name)
+    _git(tmp_git_repo, "commit", "-m", "unreadable baseline", "--", unreadable.name)
+    unreadable.write_text(_malformed_title("Expanded hidden"), encoding="utf-8")
+    unreadable.chmod(0)
+    try:
+        try:
+            unreadable.read_bytes()
+        except PermissionError:
+            pass
+        else:
+            pytest.skip("chmod 000 files remain readable by this process")
+
+        actual = _run_capturing_oserror(monkeypatch, capsys, *expand(combined_argv))
+    finally:
+        unreadable.chmod(0o600)
+
+    assert actual[2] is None, row
+    assert actual[0] == 1
+    assert "Traceback" not in actual[1]
+    shown_readable = readable if readable_display == "absolute" else readable.name
+    shown_unreadable = unreadable if unreadable_display == "absolute" else unreadable.name
+    control_lines = [line for line in control[1].splitlines() if str(shown_readable) in line]
+    actual_lines = [line for line in actual[1].splitlines() if str(shown_readable) in line]
+    assert actual_lines == control_lines
+    assert readable.read_bytes() == control_bytes
+    expected_error = (
+        f"check_rst: {shown_unreadable}: ERROR: cannot read input: [Errno 13] Permission denied: '{shown_unreadable}'"
+    )
+    assert expected_error in actual[1].splitlines()
+
+
+@pytest.mark.integration
+def test_changed_line_ranges_oserror_is_path_local_and_not_cached(
+    tmp_git_repo: Path,
+) -> None:
+    selected = [tmp_git_repo / name for name in ("first.rst", "blocked.rst", "later.rst")]
+    for path in selected:
+        path.write_text("Baseline.\n", encoding="utf-8")
+    _git(tmp_git_repo, "add", *(path.name for path in selected))
+    _git(tmp_git_repo, "commit", "-m", "patch baseline")
+    for path in selected:
+        path.write_text("Changed.\n", encoding="utf-8")
+    blocked = selected[1]
+    blocked.chmod(0)
+    try:
+        try:
+            blocked.read_bytes()
+        except PermissionError:
+            pass
+        else:
+            pytest.skip("chmod 000 files remain readable by this process")
+
+        with cli._helpers._changed_line_ranges_invocation():
+            assert cli._helpers._changed_line_ranges(selected[0], tmp_git_repo) == [(1, 1)]
+            with pytest.raises(RuntimeError, match="git diff failed:"):
+                cli._helpers._changed_line_ranges(blocked, tmp_git_repo)
+            assert cli._helpers._changed_line_ranges(selected[2], tmp_git_repo) == [(1, 1)]
+            with pytest.raises(RuntimeError, match="git diff failed:"):
+                cli._helpers._changed_line_ranges(blocked, tmp_git_repo)
+    finally:
+        blocked.chmod(0o600)
