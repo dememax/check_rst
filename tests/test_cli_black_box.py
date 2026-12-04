@@ -529,6 +529,108 @@ def test_black_box_diff_help_explains_complete_patch_contract(tmp_path: Path) ->
     assert "narrow the file scope instead" in help_text
 
 
+_PREVIEW_NOTE = b"Note with detail.  \n"
+_PREVIEW_GRID = b"+---+---+\n| A | B |\n+===+===+\n| 1 | 2 |\n+---+---+\n"
+_PREVIEW_HEADER = b"--- doc.rst\n+++ doc.rst\n"
+_DIFF_LF_PATCH = _PREVIEW_HEADER + b"@@ -1 +1 @@\n-Note with detail.  \n+Note with detail.\n"
+_ENTITLE_INSERTION = b"+###########\n+New title\n+###########\n+\n+Note with detail.\n"
+_ENTITLE_LF_PATCH = _PREVIEW_HEADER + b"@@ -1 +1,5 @@\n-Note with detail.  \n" + _ENTITLE_INSERTION
+_LIST_TABLE_LF_PATCH = (
+    _PREVIEW_HEADER + b"@@ -1,7 +1,10 @@\n-+---+---+\n-| A | B |\n-+===+===+\n-| 1 | 2 |\n-+---+---+\n"
+    b"+.. list-table::\n+   :header-rows: 1\n+   :widths: 3 3\n+\n+   * - A\n+     - B\n+   * - 1\n+     - 2\n"
+    b" \n Note with detail.  \n"
+)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("mode", "original", "expected_patch"),
+    [
+        pytest.param("diff", b"Note\fwith detail.  \n", None, id="diff-form-feed"),
+        pytest.param("diff", b"Note\vwith detail.  \n", None, id="diff-vertical-tab"),
+        pytest.param("diff", b"Note\xc2\x85with detail.  \n", None, id="diff-next-line"),
+        pytest.param("diff", b"Note\xe2\x80\xa8with detail.  \n", None, id="diff-line-separator"),
+        pytest.param("diff", _PREVIEW_NOTE.removesuffix(b"\n"), None, id="diff-unterminated"),
+        pytest.param("fast", b"Note\fwith detail.  \n", None, id="fast-form-feed"),
+        pytest.param("fast", b"Note\vwith detail.  \n", None, id="fast-vertical-tab"),
+        pytest.param("fast", _PREVIEW_NOTE.removesuffix(b"\n"), None, id="fast-unterminated"),
+        pytest.param("entitle", b"Note\fwith detail.  \n", None, id="entitle-form-feed"),
+        pytest.param("entitle", b"Note\vwith detail.  \n", None, id="entitle-vertical-tab"),
+        pytest.param("list-table", _PREVIEW_GRID + b"\nNote\fwith detail.  \n", None, id="list-table-form-feed"),
+        pytest.param("list-table", _PREVIEW_GRID + b"\nNote\vwith detail.  \n", None, id="list-table-vertical-tab"),
+        pytest.param("list-table", _PREVIEW_GRID.removesuffix(b"\n"), None, id="list-table-unterminated"),
+        pytest.param("list-table", _PREVIEW_GRID.replace(b"\n", b"\r\n"), None, id="list-table-crlf"),
+        pytest.param("diff", _PREVIEW_NOTE, _DIFF_LF_PATCH, id="diff-lf-control"),
+        pytest.param("fast", _PREVIEW_NOTE, _DIFF_LF_PATCH, id="fast-lf-control"),
+        pytest.param("entitle", _PREVIEW_NOTE, _ENTITLE_LF_PATCH, id="entitle-lf-control"),
+        pytest.param(
+            "list-table", _PREVIEW_GRID + b"\n" + _PREVIEW_NOTE, _LIST_TABLE_LF_PATCH, id="list-table-lf-control"
+        ),
+        pytest.param(
+            "diff",
+            _PREVIEW_NOTE.replace(b"\n", b"\r\n"),
+            _DIFF_LF_PATCH.replace(b"-Note with detail.  \n", b"-Note with detail.  \r\n"),
+            id="diff-crlf-control",
+        ),
+        pytest.param(
+            "fast",
+            _PREVIEW_NOTE.replace(b"\n", b"\r\n"),
+            _DIFF_LF_PATCH.replace(b"-Note with detail.  \n", b"-Note with detail.  \r\n"),
+            id="fast-crlf-control",
+        ),
+        pytest.param(
+            "entitle",
+            _PREVIEW_NOTE.replace(b"\n", b"\r\n"),
+            _ENTITLE_LF_PATCH.replace(b"-Note with detail.  \n", b"-Note with detail.  \r\n"),
+            id="entitle-crlf-control",
+        ),
+        pytest.param(
+            "entitle",
+            _PREVIEW_NOTE.removesuffix(b"\n"),
+            _PREVIEW_HEADER
+            + b"@@ -1 +1,5 @@\n-Note with detail.  \n\\ No newline at end of file\n"
+            + _ENTITLE_INSERTION
+            + b"\\ No newline at end of file\n",
+            id="entitle-unterminated-control",
+        ),
+    ],
+)
+def test_preview_patch_matches_write(tmp_path: Path, mode: str, original: bytes, expected_patch: bytes | None) -> None:
+    preview_args, write_args, preview_exit = {
+        "diff": (("diff",), ("fix",), 1),
+        "fast": (("diff", "--fast"), ("fix", "--fast"), 1),
+        "entitle": (("entitle", "New title"), ("entitle", "New title", "--apply"), 0),
+        "list-table": (("list-table",), ("list-table", "--apply"), 1),
+    }[mode]
+    source = tmp_path / "doc.rst"
+    source.write_bytes(original)
+    encoding = {"PYTHONIOENCODING": "utf-8"}
+    preview = _run_cli(tmp_path, "--no-config", *preview_args, source.name, env_overrides=encoding)
+    assert (preview.returncode, preview.stderr) == (preview_exit, ""), preview.stdout
+    assert source.read_bytes() == original
+    write = _run_cli(tmp_path, "--no-config", *write_args, source.name, env_overrides=encoding)
+    assert (write.returncode, write.stderr) == (0, ""), write.stdout
+    written = source.read_bytes()
+    assert written != original
+
+    # Extract the single file's hunks from the report without re-splitting
+    # CRLF or embedded separators, or repairing an incomplete hunk.
+    output = preview.stdout.encode("utf-8")
+    match = re.search(rb"^--- doc\.rst\n\+\+\+ doc\.rst\n(?:@@ [^\n]*\n(?:[ +\\-][^\n]*\n)+)+", output, re.MULTILINE)
+    assert match is not None, preview.stdout
+    patch = match.group()
+    if expected_patch is not None:
+        assert patch == expected_patch
+
+    copy = tmp_path / "copy"
+    copy.mkdir()
+    target = copy / source.name
+    target.write_bytes(original)
+    applied = subprocess.run(["git", "apply", "-p0"], cwd=copy, input=patch, capture_output=True, check=False)
+    assert applied.returncode == 0, applied.stderr
+    assert target.read_bytes() == written
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize(
     ("options", "select_includers"),
