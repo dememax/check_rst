@@ -914,6 +914,14 @@ document-level exceptions still apply: byte hygiene and hierarchy-style remap
 operate on the whole selected document.  Use this mode when the worktree
 contains other RST edits that do not belong to the current task.
 
+If Git status or the shared changed-line diff fails, the command reports one
+error for the worktree before checking, previewing, or writing any selected
+file.  A file outside the allowlist can still prevent Git from building the
+shared diff.  In ``check --format=json``, the report has a command error and
+an empty file list.  Full ``fix`` refreshes the changed-line diff after
+writing.  If that refresh fails, the command reports the failure and the
+completed writes stay in place.
+
 Before any phase or fixer starts, one atomic preflight validates the
 complete selected set: every explicit input is a regular file, an
 existing ``--build-dir`` is a directory, and Git reports no unresolved merge

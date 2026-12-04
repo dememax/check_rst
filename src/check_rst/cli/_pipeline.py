@@ -37,7 +37,13 @@ from ._formatting import (
     check_single_top_level,
     render_plan_diff,
 )
-from ._helpers import _JSON_SCHEMA_VERSION, _in_scope, _read_normalized, _relative_to_root
+from ._helpers import (
+    _JSON_SCHEMA_VERSION,
+    _in_scope,
+    _preflight_changed_line_ranges,
+    _read_normalized,
+    _relative_to_root,
+)
 from ._lint import check_directives, check_homoglyphs, check_nested_inline_markup
 from ._output import (
     _emit_final_status,
@@ -581,16 +587,6 @@ def _run_phase1(
                 state.json_records[path]["error"] = msg
             else:
                 _emit_report_line(f"check_rst: {path}: ERROR: {msg}", "ERROR")
-            state.total_errors += 1
-            continue
-        try:
-            if not file_whole:
-                _ = document.ranges
-        except RuntimeError as exc:
-            if args.json:
-                state.json_records[path]["error"] = str(exc)
-            else:
-                _emit_report_line(f"check_rst: {path}: ERROR: {exc}", "ERROR")
             state.total_errors += 1
             continue
         include_refusals: list[Finding] = []
@@ -1576,6 +1572,8 @@ def _run_check_pipeline(
     if args.fix:
         _plan_normal_fixes(args, files, whole_file, project_root, state)
         _apply_normal_fixes(files, state)
+        if not whole_file and any(result.changed for result in state.fix_results.values()):
+            _preflight_changed_line_ranges(files, project_root, failure_suffix="; after writing fixes")
 
     _run_phase1(args, files, whole_file, project_root, word_samples, suppress_findings, state)
     with _sphinx._sphinx_build_lock(args.build_dir if args.sphinx_src is not None else None):

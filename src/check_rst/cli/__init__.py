@@ -134,7 +134,6 @@ def _run_fix_only(
 
     plans: list[FixPlan] = []
     errors = 0
-    abort_before_write = False
     for path in files:
         guard = (include_guards or {}).get(path.resolve())
         try:
@@ -155,19 +154,14 @@ def _run_fix_only(
                 "ERROR",
             )
             errors += 1
-            abort_before_write = True
         except OSError as exc:
             _emit_report_line(f"check_rst: {path}: ERROR: cannot read input: {exc}", "ERROR")
-            errors += 1
-        except _helpers._ChangedLineRangesPathError as exc:
-            _emit_report_line(f"check_rst: {path}: ERROR: {exc}", "ERROR")
             errors += 1
         except RuntimeError as exc:
             _emit_report_line(f"check_rst: {path}: ERROR: {exc}", "ERROR")
             errors += 1
-            abort_before_write = True
 
-    if abort_before_write:
+    if errors:
         _print_unjudged_includer_status(unjudged_includers, possible=True)
         _print_fix_only_status(len(files), errors, 0)
         raise SystemExit(1)
@@ -1229,6 +1223,10 @@ def _run_diff_only(
             )
             errors += 1
             continue
+        except OSError as exc:
+            _emit_report_line(f"check_rst: {path}: ERROR: cannot read input: {exc}", "ERROR")
+            errors += 1
+            continue
         except RuntimeError as exc:
             # The same report fix --fast gives for a plan that fails its
             # convergence check: an ERROR line, never a traceback.
@@ -1797,6 +1795,11 @@ def _main() -> None:
 
     with _timing.PHASE_TIMINGS.phase(_timing.CONFIGURATION_DISCOVERY):
         files, whole_file = _discover_and_validate_files(args, project_root)
+    fast_hygiene_only = (args.fix_only or args.diff_only) and args.no_adornments
+    if not whole_file and not fast_hygiene_only:
+        _helpers._preflight_changed_line_ranges(
+            files, project_root, failure_suffix="; 0 file(s) fixed" if args.fix else ""
+        )
     args.declared_roles, args.role_record = (
         _resolve_declared_roles(args, loaded_config, files) if args.command in _ROLE_COMMANDS else (None, None)
     )
