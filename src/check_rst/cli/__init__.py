@@ -1798,7 +1798,8 @@ def _main() -> None:
     with _timing.PHASE_TIMINGS.phase(_timing.CONFIGURATION_DISCOVERY):
         files, whole_file = _discover_and_validate_files(args, project_root)
     fast_hygiene_only = (args.fix_only or args.diff_only) and args.no_adornments
-    if not whole_file and not fast_hygiene_only:
+    # list-table uses Git to select files, then checks each conversion whole-file.
+    if not whole_file and not fast_hygiene_only and args.command != "list-table":
         _helpers._preflight_changed_line_ranges(
             files, project_root, failure_suffix="; 0 file(s) fixed" if args.fix else ""
         )
