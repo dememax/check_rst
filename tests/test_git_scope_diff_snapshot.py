@@ -5,6 +5,9 @@
 
 from __future__ import annotations
 
+import errno
+import json
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pygit2
@@ -14,7 +17,7 @@ from _support import _git
 from check_rst import cli
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Iterator
 
 
 type DiffCall = tuple[tuple[object, ...], dict[str, object]]
@@ -50,7 +53,12 @@ def _prepare_changed_files(repo: Path, count: int) -> list[Path]:
     return selected
 
 
-def _spy_repository_diffs(monkeypatch: pytest.MonkeyPatch) -> list[DiffCall]:
+def _spy_repository_diffs(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    fail: Exception | None = None,
+    fail_on_call: int = 1,
+) -> list[DiffCall]:
     calls: list[DiffCall] = []
     original = pygit2.repository.BaseRepository.diff
 
@@ -71,6 +79,16 @@ def _spy_repository_diffs(monkeypatch: pytest.MonkeyPatch) -> list[DiffCall]:
             "interhunk_lines": interhunk_lines,
         }
         calls.append((args, kwargs))
+        if (
+            fail is not None
+            and not cached
+            and a == "HEAD"
+            and b is None
+            and context_lines == 0
+            and flags == cli._helpers._DIFF_SINCE_HEAD_FLAGS
+            and len(_range_diff_calls(calls)) == fail_on_call
+        ):
+            raise fail
         return original(
             self,
             a,
@@ -94,7 +112,9 @@ def _run(
     with pytest.raises(SystemExit) as exc:
         cli.main()
     assert isinstance(exc.value.code, int)
-    return exc.value.code, capsys.readouterr().out
+    captured = capsys.readouterr()
+    assert "Traceback" not in captured.err
+    return exc.value.code, captured.out
 
 
 def _run_capturing_oserror(
@@ -227,128 +247,279 @@ def test_unrelated_unreadable_file_does_not_affect_git_scoped_run(
     selected.write_text(malformed, encoding="utf-8")
     unreadable = tmp_git_repo / unreadable_name
     unreadable.write_text("Invented unrelated input.\n", encoding="utf-8")
-    unreadable.chmod(0)
-    try:
-        try:
-            unreadable.read_bytes()
-        except PermissionError:
-            pass
-        else:
-            pytest.skip("chmod 000 files remain readable by this process")
+    _fail_source_read(monkeypatch, unreadable)
 
-        actual = _run_capturing_oserror(monkeypatch, capsys, *expanded_argv)
-    finally:
-        unreadable.chmod(0o600)
+    # Guard the real shared diff's lazy patch seam too. A synthetic error
+    # here fires only if check_rst materializes the unrelated delta.
+    original = pygit2.repository.BaseRepository.diff
+
+    class DiffWithUnopenableUntrackedPatch:
+        def __init__(self, diff: pygit2.Diff) -> None:
+            self.diff = diff
+
+        @property
+        def deltas(self) -> Iterator[pygit2.DiffDelta]:
+            return iter(self.diff.deltas)
+
+        def __getitem__(self, index: int) -> pygit2.Patch | None:
+            delta = list(self.diff.deltas)[index]
+            if delta.new_file.raw_path == unreadable.name.encode():
+                raise OSError("worktree patch could not be opened")
+            return self.diff[index]
+
+    def wrap_diff(
+        self: pygit2.Repository,
+        a: str,
+        b: None,
+        *,
+        cached: bool = False,
+        flags: pygit2.enums.DiffOption,
+        context_lines: int,
+    ) -> object:
+        return DiffWithUnopenableUntrackedPatch(
+            original(self, a, b, cached=cached, flags=flags, context_lines=context_lines)
+        )
+
+    monkeypatch.setattr(pygit2.Repository, "diff", wrap_diff)
+    actual = _run_capturing_oserror(monkeypatch, capsys, *expanded_argv)
 
     assert actual == expected, row
     assert selected.read_bytes() == expected_bytes
 
 
+def _fail_source_read(monkeypatch: pytest.MonkeyPatch, blocked: Path) -> None:
+    original = Path.read_bytes
+
+    def read_bytes(path: Path) -> bytes:
+        if path.resolve() == blocked:
+            raise OSError(errno.EACCES, "cannot open worktree file", path)
+        return original(path)
+
+    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+
+
+def _assert_worktree_error(output: str, repo: Path, action: str) -> str:
+    lines = output.splitlines()
+    assert len(lines) == 1, output
+    assert lines[0].startswith(f"check_rst: {repo}: git {action} failed:")
+    return lines[0]
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize(
-    ("row", "control_argv", "combined_argv", "readable_display", "unreadable_display"),
-    [
-        ("bare-check", ("check",), ("check",), "absolute", "absolute"),
-        (
-            "git-scope-check",
-            ("check", "--git-scope", "{readable}"),
-            ("check", "--git-scope", "{readable}", "{unreadable}"),
-            "relative",
-            "relative",
-        ),
-        ("bare-fix-fast", ("fix", "--fast"), ("fix", "--fast"), "absolute", "absolute"),
-    ],
-    ids=["bare-check", "git-scope-check", "bare-fix-fast"],
+    "command",
+    [("check",), ("diff",), ("diff", "--fast"), ("fix",), ("fix", "--fast")],
+    ids=["check", "diff", "diff-fast", "fix", "fix-fast"],
 )
-def test_requested_unreadable_file_fails_only_its_path(
+@pytest.mark.parametrize("scoped", [False, True], ids=["bare", "git-scope"])
+@pytest.mark.parametrize("requested", [False, True], ids=["unrequested", "requested"])
+def test_failed_shared_diff_refuses_entire_worktree(
     tmp_git_repo: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    row: str,
-    control_argv: tuple[str, ...],
-    combined_argv: tuple[str, ...],
-    readable_display: str,
-    unreadable_display: str,
+    command: tuple[str, ...],
+    scoped: bool,
+    requested: bool,
 ) -> None:
     monkeypatch.chdir(tmp_git_repo)
-    readable = tmp_git_repo / "a-readable.rst"
-    unreadable = tmp_git_repo / "z-unreadable.rst"
-    readable.write_text("Visible.\n", encoding="utf-8")
-    _git(tmp_git_repo, "add", readable.name)
-    _git(tmp_git_repo, "commit", "-m", "readable baseline")
-    malformed_readable = "Visible.  \n"
-    readable.write_text(malformed_readable, encoding="utf-8")
-
-    def expand(argv: tuple[str, ...]) -> tuple[str, ...]:
-        return tuple(
-            readable.name if item == "{readable}" else unreadable.name if item == "{unreadable}" else item
-            for item in argv
-        )
-
-    control = _run_capturing_oserror(monkeypatch, capsys, *expand(control_argv))
+    (readable,) = _prepare_changed_files(tmp_git_repo, 1)
+    control_argv = (*command, "--git-scope", readable.name) if scoped else command
+    control = _run_capturing_oserror(monkeypatch, capsys, *control_argv)
     assert control[2] is None
-    control_bytes = readable.read_bytes()
-    readable.write_text(malformed_readable, encoding="utf-8")
+    if command[0] == "fix":
+        assert control[0] == 0
+        assert readable.read_text(encoding="utf-8") == _title("Expanded page 0")
+    else:
+        assert control[0] == 1
+        assert readable.name in control[1]
+    readable.write_text(_malformed_title("Expanded page 0"), encoding="utf-8")
 
-    unreadable.write_text("Hidden.\n", encoding="utf-8")
-    _git(tmp_git_repo, "add", unreadable.name)
-    _git(tmp_git_repo, "commit", "-m", "unreadable baseline", "--", unreadable.name)
-    unreadable.write_text("Hidden.  \n", encoding="utf-8")
-    unreadable.chmod(0)
-    try:
-        try:
-            unreadable.read_bytes()
-        except PermissionError:
-            pass
-        else:
-            pytest.skip("chmod 000 files remain readable by this process")
-
-        actual = _run_capturing_oserror(monkeypatch, capsys, *expand(combined_argv))
-    finally:
-        unreadable.chmod(0o600)
-
-    assert actual[2] is None, row
-    assert actual[0] == 1
-    assert "Traceback" not in actual[1]
-    shown_readable = readable if readable_display == "absolute" else readable.name
-    shown_unreadable = unreadable if unreadable_display == "absolute" else unreadable.name
-    control_lines = [line for line in control[1].splitlines() if str(shown_readable) in line]
-    actual_lines = [line for line in actual[1].splitlines() if str(shown_readable) in line]
-    assert actual_lines == control_lines
-    assert readable.read_bytes() == control_bytes
-    expected_error = (
-        f"check_rst: {shown_unreadable}: ERROR: cannot read input: [Errno 13] Permission denied: '{shown_unreadable}'"
+    before_readable = command[0] == "check"
+    blocked = tmp_git_repo / (
+        ("a-blocked.rst" if before_readable else "z-blocked.rst") if requested else "unselected.txt"
     )
-    assert expected_error in actual[1].splitlines()
+    if requested:
+        blocked.write_text("Initial.\n", encoding="utf-8")
+        _git(tmp_git_repo, "add", blocked.name)
+        _git(tmp_git_repo, "commit", "-m", "additional baseline", "--", blocked.name)
+    blocked.write_text("Changed.\n", encoding="utf-8")
+    before = {path: path.read_bytes() for path in (readable, blocked)}
+
+    operands = [readable.name]
+    if requested:
+        operands = sorted([readable.name, blocked.name])
+    argv = (*command, "--git-scope", *operands) if scoped else command
+    error = (
+        OSError(errno.EACCES, "cannot open worktree file", blocked)
+        if before_readable
+        else OSError(f"cannot open worktree file {blocked}")
+    )
+    calls = _spy_repository_diffs(monkeypatch, fail=error)
+
+    code, output, escaped = _run_capturing_oserror(monkeypatch, capsys, *argv)
+
+    assert escaped is None
+    assert (code, len(_range_diff_calls(calls))) == (1, 1)
+    assert str(blocked) in _assert_worktree_error(output, tmp_git_repo, "diff")
+    assert readable.name not in output
+    assert {path: path.read_bytes() for path in before} == before
 
 
 @pytest.mark.integration
-def test_changed_line_ranges_oserror_is_path_local_and_not_cached(
+def test_failed_shared_diff_has_existing_json_command_error(
     tmp_git_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    selected = [tmp_git_repo / name for name in ("first.rst", "blocked.rst", "later.rst")]
-    for path in selected:
-        path.write_text("Baseline.\n", encoding="utf-8")
-    _git(tmp_git_repo, "add", *(path.name for path in selected))
-    _git(tmp_git_repo, "commit", "-m", "patch baseline")
-    for path in selected:
-        path.write_text("Changed.\n", encoding="utf-8")
-    blocked = selected[1]
-    blocked.chmod(0)
-    try:
-        try:
-            blocked.read_bytes()
-        except PermissionError:
-            pass
-        else:
-            pytest.skip("chmod 000 files remain readable by this process")
+    monkeypatch.chdir(tmp_git_repo)
+    (readable,) = _prepare_changed_files(tmp_git_repo, 1)
+    _spy_repository_diffs(monkeypatch, fail=OSError("cannot open worktree file"))
 
-        with cli._helpers._changed_line_ranges_invocation():
-            assert cli._helpers._changed_line_ranges(selected[0], tmp_git_repo) == [(1, 1)]
-            with pytest.raises(RuntimeError, match="git diff failed:"):
-                cli._helpers._changed_line_ranges(blocked, tmp_git_repo)
-            assert cli._helpers._changed_line_ranges(selected[2], tmp_git_repo) == [(1, 1)]
-            with pytest.raises(RuntimeError, match="git diff failed:"):
-                cli._helpers._changed_line_ranges(blocked, tmp_git_repo)
-    finally:
-        blocked.chmod(0o600)
+    code, output, escaped = _run_capturing_oserror(monkeypatch, capsys, "check", "--format=json")
+    assert escaped is None
+    model = json.loads(output)
+    assert code == 1
+    assert model["schema_version"] == 1
+    assert model["mode"] == "unavailable"
+    assert model["files"] == []
+    assert model["summary"]["files_checked"] == 0
+    assert model["summary"]["errors"] == 1
+    assert model["errors"] == [
+        {"kind": "command", "message": f"check_rst: {tmp_git_repo}: git diff failed: cannot open worktree file"}
+    ]
+    assert readable.name not in output
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("scoped", [False, True], ids=["bare", "git-scope"])
+def test_worktree_status_oserror_stops_before_range_diff(
+    tmp_git_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    scoped: bool,
+) -> None:
+    monkeypatch.chdir(tmp_git_repo)
+    (readable,) = _prepare_changed_files(tmp_git_repo, 1)
+    before = readable.read_bytes()
+    blocked = tmp_git_repo / "unselected.txt"
+
+    def fail_status(self: pygit2.Repository, **_kwargs: object) -> dict[str, int]:
+        raise OSError(errno.EACCES, "cannot open worktree file", blocked)
+
+    monkeypatch.setattr(pygit2.Repository, "status", fail_status)
+    calls = _spy_repository_diffs(monkeypatch)
+    argv = ("fix", "--git-scope", readable.name) if scoped else ("fix", "--fast")
+
+    code, output, escaped = _run_capturing_oserror(monkeypatch, capsys, *argv)
+
+    assert escaped is None
+    assert code == 1
+    assert str(blocked) in _assert_worktree_error(output, tmp_git_repo, "status")
+    assert not calls
+    assert readable.read_bytes() == before
+
+
+@pytest.mark.integration
+def test_full_fix_reports_failed_refreshed_snapshot_after_writing(
+    tmp_git_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(tmp_git_repo)
+    selected = _prepare_changed_files(tmp_git_repo, 2)
+    blocked = tmp_git_repo / "unselected.txt"
+    calls = _spy_repository_diffs(monkeypatch, fail=OSError(f"cannot open worktree file {blocked}"), fail_on_call=2)
+
+    code, output, escaped = _run_capturing_oserror(
+        monkeypatch, capsys, "fix", "--quiet", "--git-scope", *(path.name for path in selected)
+    )
+
+    assert escaped is None
+    assert (code, len(_range_diff_calls(calls))) == (1, 2)
+    diagnostic = _assert_worktree_error(output, tmp_git_repo, "diff")
+    assert str(blocked) in diagnostic
+    assert "after writing" in diagnostic
+    for index, path in enumerate(selected):
+        assert path.read_text(encoding="utf-8") == _title(f"Expanded page {index}")
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "command",
+    [("check",), ("diff",), ("diff", "--fast"), ("fix",), ("fix", "--fast")],
+    ids=["check", "diff", "diff-fast", "fix", "fix-fast"],
+)
+def test_bare_untracked_source_read_error_is_attributed_to_the_file(
+    tmp_git_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: tuple[str, ...],
+) -> None:
+    monkeypatch.chdir(tmp_git_repo)
+    (readable,) = _prepare_changed_files(tmp_git_repo, 1)
+    blocked = tmp_git_repo / "untracked.rst"
+    before = readable.read_bytes()
+    _fail_source_read(monkeypatch, blocked)
+
+    code, output, escaped = _run_capturing_oserror(monkeypatch, capsys, *command)
+
+    assert escaped is None
+    assert code == 1
+    diagnostics = [line for line in output.splitlines() if "cannot read input" in line]
+    assert len(diagnostics) == 1
+    assert diagnostics[0].startswith(f"check_rst: {blocked}:")
+    assert "git diff failed" not in output
+    if command[0] == "fix":
+        assert readable.read_bytes() == before
+
+
+@pytest.mark.integration
+def test_giterror_preflight_reports_one_worktree_error(
+    tmp_git_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(tmp_git_repo)
+    selected = _prepare_changed_files(tmp_git_repo, 2)
+    before = [path.read_bytes() for path in selected]
+    calls = _spy_repository_diffs(monkeypatch, fail=pygit2.GitError("object database failure"))
+
+    code, output, escaped = _run_capturing_oserror(monkeypatch, capsys, "fix", "--fast")
+
+    assert escaped is None
+    assert (code, len(_range_diff_calls(calls))) == (1, 1)
+    assert "object database failure" in _assert_worktree_error(output, tmp_git_repo, "diff")
+    assert [path.read_bytes() for path in selected] == before
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("attribute", "autocrlf", "expected"),
+    [
+        ("text eol=crlf", "false", [(6, 6)]),
+        ("", "true", [(6, 6)]),
+        ("-diff", "false", []),
+        ("binary", "false", []),
+    ],
+    ids=["eol-crlf", "autocrlf", "no-diff", "binary"],
+)
+def test_changed_line_ranges_preserve_git_filters_and_binary_attributes(
+    tmp_git_repo: Path,
+    attribute: str,
+    autocrlf: str,
+    expected: list[tuple[int, int]],
+) -> None:
+    _git(tmp_git_repo, "config", "core.autocrlf", autocrlf)
+    if attribute:
+        (tmp_git_repo / ".gitattributes").write_text(f"*.rst {attribute}\n", encoding="utf-8")
+
+    document = tmp_git_repo / "document.rst"
+    body = b"Title\n=====\n\nOne.\n\nTwo.\n\nThree.\n"
+    document.write_bytes(body)
+    _git(tmp_git_repo, "add", ".")
+    _git(tmp_git_repo, "commit", "-m", "attributes baseline")
+    if expected:
+        body = body.replace(b"\n", b"\r\n")
+    document.write_bytes(body.replace(b"Two.", b"Two changed."))
+
+    assert cli._helpers._changed_line_ranges(document, tmp_git_repo) == expected
