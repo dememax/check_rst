@@ -7,6 +7,7 @@ from __future__ import annotations
 import bisect
 import dataclasses
 import difflib
+import io
 import itertools
 import pathlib
 import re
@@ -1386,11 +1387,25 @@ def _compute_entitle_text(source: str, name: str) -> str:
 
 
 def _diff_lines(text: str) -> list[str]:
-    """Split text for a unified diff and expose a missing final newline."""
-    lines = text.splitlines(keepends=True)
-    if lines and not lines[-1].endswith(("\n", "\r")):
+    """Keep LF-framed patch lines and mark an unterminated final line."""
+    lines = io.StringIO(text, newline="\n").readlines()
+    if lines and not lines[-1].endswith("\n"):
+        # Keep the marker attached to its logical line through diff matching.
         lines[-1] += "\n\\ No newline at end of file\n"
     return lines
+
+
+def render_unified_diff(path: pathlib.Path, original: str, fixed: str) -> str:
+    """Render a patch between the exact source and write-plan texts."""
+    pstr = str(path)
+    return "".join(
+        difflib.unified_diff(
+            _diff_lines(original),
+            _diff_lines(fixed),
+            fromfile=pstr,
+            tofile=pstr,
+        )
+    )
 
 
 def diff_entitle(path: pathlib.Path, name: str) -> str:
@@ -1399,15 +1414,7 @@ def diff_entitle(path: pathlib.Path, name: str) -> str:
     source = _read_source(path)
     fixed = _compute_entitle_text(source, name)
 
-    pstr = str(path)
-    return "".join(
-        difflib.unified_diff(
-            _diff_lines(source),
-            _diff_lines(fixed),
-            fromfile=pstr,
-            tofile=pstr,
-        )
-    )
+    return render_unified_diff(path, source, fixed)
 
 
 def fix_entitle(path: pathlib.Path, name: str) -> bool:
@@ -1465,15 +1472,7 @@ def render_plan_diff(plan: FixPlan) -> str:
     """Return the raw-to-final unified diff of *plan*, or "" when unchanged."""
     if not plan.changed:
         return ""
-    pstr = str(plan.path)
-    return "".join(
-        difflib.unified_diff(
-            plan.original.splitlines(keepends=True),
-            plan.fixed.splitlines(keepends=True),
-            fromfile=pstr,
-            tofile=pstr,
-        )
-    )
+    return render_unified_diff(plan.path, plan.original, plan.fixed)
 
 
 def _apply_structure_to_text(

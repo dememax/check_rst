@@ -7,7 +7,6 @@ from __future__ import annotations
 import argparse
 import collections
 import contextlib
-import difflib
 import io
 import json
 import os
@@ -295,17 +294,7 @@ def _run_list_table(
                 print(f"check_rst: {path}: converted table(s) {converted}")
         else:
             converted_tables += len(result.converted)
-            print(
-                "".join(
-                    difflib.unified_diff(
-                        [line + "\n" for line in result.original.splitlines()],
-                        [line + "\n" for line in result.candidate.splitlines()],
-                        fromfile=str(path),
-                        tofile=str(path),
-                    )
-                ),
-                end="",
-            )
+            print(_formatting.render_unified_diff(path, result.original, result.candidate), end="")
     refusal_detail = ""
     if refusal_categories:
         categories = ", ".join(f"{name}: {count}" for name, count in sorted(refusal_categories.items()))
