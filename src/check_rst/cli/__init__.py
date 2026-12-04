@@ -1720,6 +1720,9 @@ def _main() -> None:
             configured = pathlib.Path(config["build-dir"]).expanduser()
             args.build_dir = configured if configured.is_absolute() else (loaded_config.root / configured).resolve()
             config_applied.append(f"build-dir={config['build-dir']}")
+    # Check once before the config echo or any verified command can load Sphinx.
+    if args.sphinx_src is not None and not sphinx_inactive:
+        _sphinx._require_sphinx_version()
     # CR-43 (D9a): configured role patterns are echoed like every other
     # setting: applied by a title-model command, inactive for the others.
     for role in ("standalone", "fragments"):

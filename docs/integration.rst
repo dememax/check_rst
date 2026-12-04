@@ -39,6 +39,17 @@ imports Docutils-using modules before the gate runs, however, so a future
 incompatible Docutils release that already fails during those imports may not
 reach the tailored range message.
 
+When a command uses verified mode, the CLI checks
+``sphinx.version_info`` against ``>=9.2,<10`` before importing Sphinx
+submodules or executing the project's ``conf.py`` and extensions.  The
+check uses the major and minor version, so it accepts prereleases of a
+supported minor.  A Sphinx release that fails while importing the top-level
+package may fail before the CLI can report the range.
+
+Word statistics requested with ``--verbose`` or ``--word-samples`` use
+Sphinx's stopword lists independently of this check.  The Sphinx version
+check covers only verified mode.
+
 Normal Git integration is provided by ``pygit2`` 1.20 or newer and does not
 shell out to the Git CLI.  Version 1.20 makes non-UTF-8 filenames available
 through Python's surrogate-escape representation in status, diff, and index

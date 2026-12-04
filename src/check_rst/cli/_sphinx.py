@@ -81,6 +81,29 @@ _WARNING_RE = re.compile(
 )
 
 
+def _require_sphinx_version() -> None:
+    """Check the verified runtime's major/minor range, including prereleases."""
+    import sphinx
+
+    version: object = getattr(sphinx, "version_info", None)
+    installed = "unknown"
+    suffixes = {"alpha": "a", "beta": "b", "candidate": "rc", "final": ""}
+    if isinstance(version, tuple) and len(version) == 5:
+        major, minor, micro, releaselevel, serial = version
+        if (
+            all(type(part) is int and part >= 0 for part in (major, minor, micro, serial))
+            and isinstance(releaselevel, str)
+            and releaselevel in suffixes
+        ):
+            if (9, 2) <= (major, minor) < (10, 0):
+                return
+            suffix = suffixes[releaselevel]
+            prerelease = f"{suffix}{serial}" if suffix else ""
+            installed = f"{major}.{minor}.{micro}{prerelease}"
+    print(f"check_rst: Sphinx >=9.2,<10 is required; found {installed}")
+    raise SystemExit(1)
+
+
 @contextlib.contextmanager
 def _sphinx_docutils_namespace() -> Iterator[None]:
     """Scope Sphinx's Docutils state, including the canonical role registry.
