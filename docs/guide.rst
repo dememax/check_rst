@@ -1551,10 +1551,11 @@ with no context-dependent structure produces no such warning.
 whole-file.  This is deliberate even in Git-hunk scope: the fragment can be
 locally consistent while making an unchanged includer invalid.  ``fix`` and
 ``diff`` never mutate or preview an unselected includer.  When such includers
-exist, ``fix`` qualifies its final status with one line counting the exact
-includers that ``check`` would join; ``fix --fast`` instead counts possible
-includers from its conservative lexical scan.  Both direct the author to run
-``check`` on the same files, without judging those includers themselves.
+exist, ``fix`` and ``diff`` print one line counting the includers that
+``check`` would join.  Their ``--fast`` modes count possible includers from
+the conservative lexical scan.  The line directs the author to run ``check``
+on the same files and appears even with ``--quiet`` or ``--no-adornments``.
+The preview commands write it to standard output before any patch hunks.
 ``outline`` and ``context`` project sections and leaves back to their physical
 files while showing their effective depths; they print one answer only when
 every context agrees and none is unavailable.  Content after a title Docutils

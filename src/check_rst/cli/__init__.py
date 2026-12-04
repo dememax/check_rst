@@ -162,7 +162,7 @@ def _run_fix_only(
             errors += 1
 
     if errors:
-        _print_unjudged_includer_status(unjudged_includers, possible=True)
+        _print_unjudged_includer_status(unjudged_includers, verb="fix", possible=True)
         _print_fix_only_status(len(files), errors, 0)
         raise SystemExit(1)
 
@@ -188,7 +188,7 @@ def _run_fix_only(
             print(f"{result.path}: no fixable changes")
 
     fixed = sum(result.changed for result in results)
-    _print_unjudged_includer_status(unjudged_includers, possible=True)
+    _print_unjudged_includer_status(unjudged_includers, verb="fix", possible=True)
     _print_structural_refusal_status(
         collections.Counter(plan.include_refusal_kind for plan in plans if plan.include_refusal_kind is not None)
     )
@@ -1196,12 +1196,11 @@ def _run_diff_only(
     *,
     no_adornments: bool,
     include_guards: dict[pathlib.Path, tuple[str, str]] | None = None,
+    unjudged_includers: int = 0,
 ) -> NoReturn:
-    """diff's own non-fast, read-only preview: byte-hygiene + adornment/
-    hierarchy diff only, no lint/statistics/Sphinx (that's Phase 1-3, the
-    check/fix pipeline's own job). Split out of _main() alongside the
-    other _run_* handlers — self-contained given files/whole_file/
-    project_root, which _discover_and_validate_files already resolved."""
+    """Preview byte hygiene and title structure for ``diff --fast``."""
+    # Emit before any patch, which can end with an unterminated hunk line.
+    _print_unjudged_includer_status(unjudged_includers, verb="diff", possible=True)
     preview_changes = 0
     errors = 0
     for path in files:
@@ -1815,14 +1814,14 @@ def _main() -> None:
     if (
         args.command in {"check", "fix", "diff", "outline", "context"}
         and not (args.fix_only or args.diff_only)
-        and not args.no_adornments
+        and (not args.no_adornments or args.command in {"fix", "diff"})
     ):
         with _timing.PHASE_TIMINGS.phase(_timing.INCLUDE_UNIVERSE):
             args.include_planning, joined = _full_include_planning(args, loaded_config, files)
     else:
         args.include_planning, joined = {}, []
     _populate_reader_contexts(args, files)
-    args.unjudged_includers = len(joined) if args.command == "fix" else 0
+    args.unjudged_includers = len(joined)
     args.whole_file_paths = frozenset(pathlib.Path(os.path.abspath(includer)) for includer, _fragment in joined)
     if args.command == "check":
         for includer, fragment in joined:
@@ -1875,12 +1874,14 @@ def _main() -> None:
             )
 
     if args.diff_only:
+        include_guards, unjudged_includers = _fast_include_data(args, loaded_config, files, verb="diff")
         _run_diff_only(
             files,
             whole_file,
             project_root,
             no_adornments=args.no_adornments,
-            include_guards=_fast_include_refusals(args, loaded_config, files, verb="diff"),
+            include_guards=include_guards,
+            unjudged_includers=len(unjudged_includers),
         )
 
     if args.sphinx_src is not None and not hasattr(args, "sphinx_documents"):
@@ -2080,14 +2081,14 @@ def _full_include_planning(
     prepared_facts: _sphinx.PlanningFacts | None = None,
 ) -> tuple[dict[pathlib.Path, IncludePlanning], list[tuple[pathlib.Path, str]]]:
     """Return, by canonical path, each file's full-mode include planning
-    (CR-43 P4 and P5), plus unselected includers for check or fix.
+    (CR-43 P4 and P5), plus unselected includers for check, fix, or diff.
 
     A file absent from the planning keeps today's standalone plan and check.
     check also judges every transitive includer of a selected file, read-only
     and whole-file (P5c), so that an edit which leaves a fragment consistent
     but breaks the document including it still fails the check.  Each joined
-    includer comes paired with the selected file that brought it in.  fix uses
-    the same list only to qualify its summary and never plans those paths.
+    includer comes paired with the selected file that brought it in.  fix and
+    diff use the same list to qualify their results.
     """
     # Verified mode reads the project's own facts (P4c): its documents,
     # its source suffixes, and whether it may transform an include.
@@ -2113,14 +2114,16 @@ def _full_include_planning(
     composer = _contexts.Composer(universe)
     composer.confirm_sites()
     joined: list[tuple[pathlib.Path, str]] = []
-    if args.command in {"check", "fix"}:
+    if args.command in {"check", "fix", "diff"}:
         # Lexical identity throughout: two aliases of one file are two
-        # documents, each with its own includes (Codex's P5 review).  fix
-        # returns the same set only to qualify its summary; it never plans it.
+        # documents, each with its own includes (Codex's P5 review).
         joined = [
             (pathlib.Path(universe.shown(includer)), universe.shown(fragment))
             for includer, fragment in _includes.unselected_lexical_includers(universe, files)
         ]
+    if args.no_adornments:
+        # The advisory still uses the confirmed graph in hygiene-only mode.
+        return {}, joined
     planning: dict[pathlib.Path, IncludePlanning] = {}
     planning_files = [*files, *(includer for includer, _fragment in joined if args.command == "check")]
     for path in planning_files:

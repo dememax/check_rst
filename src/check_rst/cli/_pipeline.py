@@ -1435,7 +1435,7 @@ def _emit_text_summary(
         pct_spaces = round(100 * state.total_spaces / state.total_chars) if state.total_chars else 0
         parts.append(f"{state.total_spaces} space(s) ({pct_spaces}%)")
     if args.fix:
-        _print_unjudged_includer_status(getattr(args, "unjudged_includers", 0), possible=False)
+        _print_unjudged_includer_status(getattr(args, "unjudged_includers", 0), verb="fix", possible=False)
     _print_structural_refusal_status(state.include_refusal_kinds)
     _emit_final_status(", ".join(parts))
     del parts
@@ -1566,6 +1566,9 @@ def _run_check_pipeline(
     """
     if not args.quiet:
         print(_format_runtime(runtime_metadata))
+    if args.diff:
+        # Emit before any patch, which can end with an unterminated hunk line.
+        _print_unjudged_includer_status(getattr(args, "unjudged_includers", 0), verb="diff", possible=False)
 
     state = _PipelineState(retained=retained, whole_file=whole_file)
 

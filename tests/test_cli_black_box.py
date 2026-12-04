@@ -572,14 +572,14 @@ def test_diff_reports_unjudged_includers_outside_the_patch(
     )
     expected = [] if select_includers else [hint]
     clean_lines = clean.stdout.splitlines()
-    dirty_lines_after_patch = output[patch.end() :].decode("utf-8", errors="surrogateescape").splitlines()
+    dirty_lines = dirty.stdout.splitlines()
     assert "0 error(s)" in clean_lines[-1]
-    assert "1 file(s) would change" in dirty_lines_after_patch[-1]
+    assert "1 file(s) would change" in dirty_lines[-1]
     marker = "includer(s) of the selected file(s)"
     assert [line for line in clean_lines if marker in line] == expected
-    assert [line for line in dirty_lines_after_patch if marker in line] == expected
+    assert [line for line in dirty_lines if marker in line] == expected
     if expected:
-        assert clean_lines[-2] == dirty_lines_after_patch[-2] == hint
+        assert output.index(hint.encode("utf-8") + b"\n") < patch.start()
 
 
 @pytest.mark.integration
@@ -590,7 +590,7 @@ def test_full_hygiene_only_command_reports_unjudged_includers(tmp_path: Path, co
     result = _run_cli(tmp_path, "--no-config", command, "--no-adornments", "--quiet", "frag.rst")
 
     assert result.returncode == 0, result.stdout
-    assert result.stdout.splitlines()[-2:-1] == [
+    assert [line for line in result.stdout.splitlines() if "includer(s) of the selected file(s)" in line] == [
         f"check_rst: 1 includer(s) of the selected file(s) not judged by {command}; "
         "run check on the same files to judge them"
     ]

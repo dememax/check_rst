@@ -48,6 +48,8 @@ The following capabilities are implemented and protected by tests:
 * ``fix --fast``/``diff --fast``, single-colon directive lint, the standing
   combined-Sphinx black-box fixture, recursive toctree outlines, the subcommand
   CLI, and the ``list-table`` transformation.
+* Unjudged-includer advisories in full and fast ``fix`` and ``diff``, including
+  quiet and hygiene-only runs.  Previews report the advisory before any patch.
 * The self-contained ``hierarchy`` verb, shipped independently on 2026-08-09
   and documented in :doc:`guide`; it has no separate historical proposal below.
 * ``entitle``: wrap a document under a new top-level title, demoting its
