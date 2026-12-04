@@ -392,6 +392,30 @@ def test_failed_shared_diff_has_existing_json_command_error(
 
 @pytest.mark.integration
 @pytest.mark.parametrize("scoped", [False, True], ids=["bare", "git-scope"])
+def test_list_table_git_selection_does_not_read_changed_ranges(
+    tmp_git_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    scoped: bool,
+) -> None:
+    monkeypatch.chdir(tmp_git_repo)
+    (document,) = _prepare_changed_files(tmp_git_repo, 1)
+    document.write_text(
+        _heading("Tables") + "+-------+-------+\n| Basil | Thyme |\n+-------+-------+\n",
+        encoding="utf-8",
+    )
+    calls = _spy_repository_diffs(monkeypatch, fail=OSError("cannot open unrelated tracked file"))
+    selection = ("--git-scope", document.name) if scoped else ()
+
+    code, output = _run(monkeypatch, capsys, "list-table", "--apply", *selection)
+
+    assert code == 0, output
+    assert _range_diff_calls(calls) == []
+    assert ".. list-table::" in document.read_text(encoding="utf-8")
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("scoped", [False, True], ids=["bare", "git-scope"])
 def test_worktree_status_oserror_stops_before_range_diff(
     tmp_git_repo: Path,
     monkeypatch: pytest.MonkeyPatch,
