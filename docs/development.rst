@@ -585,9 +585,9 @@ same interpreter that runs ``check_rst``.  Use ordinary dependency-resolving
 ``pip install`` in a self-contained environment when the projects also install
 their Sphinx extensions there.
 
-For an isolated development environment outside Gentoo, let pip resolve a
-compatible upstream Sphinx rather than patching Sphinx 9.1 metadata.  With
-Docutils 0.23 required by this project, pip selects Sphinx 9.2 or later::
+For an isolated development environment outside Gentoo, let pip resolve
+Sphinx ``>=9.2,<10`` and Docutils ``>=0.23,<0.24`` from the declared
+dependencies::
 
    python3.14 -m venv ~/opt/check_rst-ubuntu
    ~/opt/check_rst-ubuntu/bin/python -m pip install \
