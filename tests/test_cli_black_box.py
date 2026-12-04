@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -34,13 +35,12 @@ def _run_cli(
     e.g. Gentoo dev host gl63's C.utf8, auto-activates PEP 540 UTF-8 mode,
     which sets 'surrogateescape' instead — confirmed live on both hosts,
     2026-09-22, to change whether the exact same command crashes).
-    ``errors="surrogateescape"`` on this call's own output capture is a
+    ``errors="surrogateescape"`` when decoding the captured output is a
     separate, unconditional robustness fix: it keeps THIS helper from
     raising while reading back a child process that legitimately wrote a
     raw non-UTF-8 byte to stdout/stderr, regardless of what the child's own
-    encoding produced — every existing caller's normal ASCII/valid-UTF-8
-    output decodes identically either way, so this changes nothing for
-    them.
+    encoding produced. Decoding the bytes directly also preserves patch
+    line endings for byte comparisons.
     """
     environment = os.environ.copy()
     existing_pythonpath = environment.get("PYTHONPATH")
@@ -49,14 +49,18 @@ def _run_cli(
     )
     if env_overrides:
         environment.update(env_overrides)
-    return subprocess.run(
+    result = subprocess.run(
         [sys.executable, "-m", "check_rst", *arguments],
         cwd=cwd,
         env=environment,
         check=False,
-        text=True,
-        errors="surrogateescape",
         capture_output=True,
+    )
+    return subprocess.CompletedProcess(
+        result.args,
+        result.returncode,
+        result.stdout.decode("utf-8", errors="surrogateescape"),
+        result.stderr.decode("utf-8", errors="surrogateescape"),
     )
 
 
@@ -523,6 +527,73 @@ def test_black_box_diff_help_explains_complete_patch_contract(tmp_path: Path) ->
     assert "--max-output-lines is intentionally unavailable" in help_text
     assert "a truncated patch could look complete or applicable" in help_text
     assert "narrow the file scope instead" in help_text
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("options", "select_includers"),
+    [
+        pytest.param((), False, id="full"),
+        pytest.param(("--quiet",), False, id="full-quiet"),
+        pytest.param(("--fast",), False, id="fast"),
+        pytest.param(("--fast", "--quiet"), False, id="fast-quiet"),
+        pytest.param(("--quiet",), True, id="all-includers-selected"),
+    ],
+)
+def test_diff_reports_unjudged_includers_outside_the_patch(
+    tmp_git_repo: Path, options: tuple[str, ...], *, select_includers: bool
+) -> None:
+    fragment = tmp_git_repo / "frag.rst"
+    fragment.write_bytes(b"Fragment paragraph.\n")
+    (tmp_git_repo / "mid.rst").write_bytes(b"Middle paragraph.\n\n.. include:: frag.rst\n")
+    (tmp_git_repo / "top.rst").write_bytes(b"Top paragraph.\n\n.. include:: mid.rst\n")
+    files = ("frag.rst", "mid.rst", "top.rst") if select_includers else ("frag.rst",)
+    arguments = ("--no-config", "diff", *options, *files)
+    encoding = {"PYTHONIOENCODING": "utf-8:surrogateescape"}
+
+    clean = _run_cli(tmp_git_repo, *arguments, env_overrides=encoding)
+    fragment.write_bytes(b"Fragment paragraph.   \n")
+    dirty = _run_cli(tmp_git_repo, *arguments, env_overrides=encoding)
+
+    assert clean.returncode == 0, clean.stdout
+    assert dirty.returncode == 1, dirty.stdout
+    assert clean.stderr == dirty.stderr == ""
+    assert b"--- frag.rst\n" not in clean.stdout.encode("utf-8", errors="surrogateescape")
+    output = dirty.stdout.encode("utf-8", errors="surrogateescape")
+    patch = re.search(rb"^--- frag\.rst\n\+\+\+ frag\.rst\n@@[^\n]*\n(?:[ +-][^\n]*\n)+", output, re.MULTILINE)
+    assert patch is not None, dirty.stdout
+    assert patch.group() == b"--- frag.rst\n+++ frag.rst\n@@ -1 +1 @@\n-Fragment paragraph.   \n+Fragment paragraph.\n"
+    assert fragment.read_bytes() == b"Fragment paragraph.   \n"
+
+    possible = "possible " if "--fast" in options else ""
+    hint = (
+        f"check_rst: 2 {possible}includer(s) of the selected file(s) not judged by diff; "
+        "run check on the same files to judge them"
+    )
+    expected = [] if select_includers else [hint]
+    clean_lines = clean.stdout.splitlines()
+    dirty_lines_after_patch = output[patch.end() :].decode("utf-8", errors="surrogateescape").splitlines()
+    assert "0 error(s)" in clean_lines[-1]
+    assert "1 file(s) would change" in dirty_lines_after_patch[-1]
+    marker = "includer(s) of the selected file(s)"
+    assert [line for line in clean_lines if marker in line] == expected
+    assert [line for line in dirty_lines_after_patch if marker in line] == expected
+    if expected:
+        assert clean_lines[-2] == dirty_lines_after_patch[-2] == hint
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("command", ["fix", "diff"])
+def test_full_hygiene_only_command_reports_unjudged_includers(tmp_path: Path, command: str) -> None:
+    (tmp_path / "frag.rst").write_bytes(b"Fragment paragraph.\n")
+    (tmp_path / "host.rst").write_bytes(b"Main paragraph.\n\n.. include:: frag.rst\n")
+    result = _run_cli(tmp_path, "--no-config", command, "--no-adornments", "--quiet", "frag.rst")
+
+    assert result.returncode == 0, result.stdout
+    assert result.stdout.splitlines()[-2:-1] == [
+        f"check_rst: 1 includer(s) of the selected file(s) not judged by {command}; "
+        "run check on the same files to judge them"
+    ]
 
 
 @pytest.mark.integration
