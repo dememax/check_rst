@@ -26,13 +26,11 @@ Installation
 
 The package declares a ``check_rst`` console entry point and requires Python
 3.14.  Install it once with a standards-based Python package installer.  It
-supports Docutils ``>=0.23,<0.24`` and validates the suite in that single
-Docutils 0.23 environment.  An ordinary PyPI resolution selects Sphinx 9.2 or
-later because upstream Sphinx 9.1 excludes Docutils 0.23; distribution builds
-such as Gentoo's Sphinx 9.1.0-r1 accept Docutils 0.23 and remain supported.  A
-host-specific launcher may pin an absolute interpreter or installed checkout
-when protection from an activated virtual environment is required; that
-launcher belongs to the host configuration, not to a consuming repository.
+supports Sphinx ``>=9.2,<10`` and Docutils ``>=0.23,<0.24``.  The suite runs
+in a single Docutils 0.23 environment.  The Sphinx floor also applies to
+distribution builds.  A host-specific launcher may pin an absolute
+interpreter or installed checkout when protection from an activated virtual
+environment is required.  Configure that launcher on the host.
 
 The CLI checks ``docutils.__version_info__`` at startup and rejects an
 importable runtime outside the declared range.  This diagnoses an old or new
