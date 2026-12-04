@@ -87,10 +87,11 @@ IMPORTANT OPTIONS
 EXIT STATUS
 *************
 
-Return ``0`` when there are no ERROR findings, ``1`` when at least one ERROR
-exists or an incompatible option combination is rejected, and ``2`` only for
-an argparse-level syntax error (see :manpage:`check_rst(1)`, EXIT STATUS).
-WARNINGs alone return ``0``.
+Return ``0`` after a successful check without ERROR findings.  Return ``1``
+for ERROR findings, incompatible options, or an operational failure such as a
+failed Git preflight or an unsupported Sphinx runtime in verified mode.
+Return ``2`` for an argparse-level syntax error (see
+:manpage:`check_rst(1)`, EXIT STATUS).  WARNINGs alone return ``0``.
 
 **********
 EXAMPLES

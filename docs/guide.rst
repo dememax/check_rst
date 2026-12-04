@@ -914,13 +914,17 @@ document-level exceptions still apply: byte hygiene and hierarchy-style remap
 operate on the whole selected document.  Use this mode when the worktree
 contains other RST edits that do not belong to the current task.
 
-If Git status or the shared changed-line diff fails, the command reports one
-error for the worktree before checking, previewing, or writing any selected
-file.  A file outside the allowlist can still prevent Git from building the
+Selected paths share one changed-line diff for each worktree snapshot.
+The tool reads patches only for paths whose changed ranges it needs.
+
+If Git status or a required changed-line diff fails, the command reports
+one error for the worktree before checking, previewing, or writing selected
+files.  A file outside the allowlist can still prevent Git from building the
 shared diff.  In ``check --format=json``, the report has a command error and
 an empty file list.  Full ``fix`` refreshes the changed-line diff after
 writing.  If that refresh fails, the command reports the failure and the
-completed writes stay in place.
+completed writes stay in place.  ``list-table`` uses Git scope only to select
+files and validates each conversion on the whole file.
 
 Before any phase or fixer starts, one atomic preflight validates the
 complete selected set: every explicit input is a regular file, an
@@ -1556,6 +1560,10 @@ exist, ``fix`` and ``diff`` print one line counting the includers that
 the conservative lexical scan.  The line directs the author to run ``check``
 on the same files and appears even with ``--quiet`` or ``--no-adornments``.
 The preview commands write it to standard output before any patch hunks.
+With ``--no-adornments``, full ``fix`` and ``diff`` still discover and
+confirm include sites for this advisory.  They skip contextual title planning.
+This keeps the cost of scanning for includers even during a hygiene-only run.
+
 ``outline`` and ``context`` project sections and leaves back to their physical
 files while showing their effective depths; they print one answer only when
 every context agrees and none is unavailable.  Content after a title Docutils
@@ -2704,14 +2712,14 @@ Verified mode: with ``--sphinx-src``
 ``--sphinx-src DIR`` builds a real, in-process Sphinx environment: the
 structure behind ``outline`` (headings *and* code-blocks) is resolved
 exactly as a real build would resolve it, and Phase 3 runs
-``sphinx-build`` for cross-reference integrity.  ``DIR`` must contain
-``conf.py`` or the tool errors immediately — a typo'd path is a mistake
-worth failing loudly on, not silently degrading.  Selected files inside
-``DIR`` use verified Phases 2 and 3.  A selected ``.rst`` outside ``DIR`` is
-still checked or fixed by Phase 0/1, with an explicit ``outside sphinx-src —
-Phase 0/1 only`` label and heuristic mode in JSON.  A path under ``DIR`` that
-Sphinx excludes is rejected after environment construction.  Verified mode
-never attributes a Sphinx result to the outside file.
+``sphinx-build`` for cross-reference integrity.  Verified mode requires
+Sphinx ``>=9.2,<10``.  The CLI checks the range before loading the project's
+``conf.py`` and extensions, as described in :doc:`integration`.  ``DIR`` must
+contain ``conf.py``.
+
+Selected files that Sphinx reads as documents use verified Phases 2 and 3.
+A selected ``.rst`` outside ``DIR`` or excluded by Sphinx still gets Phase 0/1
+checks and fixes.  The file record in JSON identifies its heuristic mode.
 
 The location is **never auto-detected**, even when a ``conf.py`` is
 sitting right there in the working directory.  This is deliberate: a

@@ -33,12 +33,16 @@ prints no structural patch for that file; the historical prefix remains
 ``fix refused —`` because the preview reports why the underlying fix plan is
 unavailable.
 
-On Unix, a filename may contain bytes that are not UTF-8.  When standard
-output would otherwise reject Python's surrogate-escaped representation,
-``check_rst`` selects ``backslashreplace`` so the unified diff headers show a
-stable ``\udcXX`` escape instead of crashing.  An explicitly selected
-non-strict output error policy, including ``surrogateescape``, remains under
-the caller's control.
+When the selection leaves unjudged includers, both preview modes print an
+advisory on standard output before any patch.  This applies under
+``--quiet`` and ``--no-adornments``.  Fast mode reports possible includers;
+full mode still confirms include sites in a hygiene-only preview.  Standard
+output is a report that may contain unified diff hunks.
+
+On Unix, a strict UTF-8 output stream is switched to ``surrogateescape`` so
+diff headers preserve undecodable filename bytes.  A strict non-UTF-8
+stream instead uses ``backslashreplace`` to display those bytes as
+``\udcXX``.  Explicit non-strict output policies are preserved.
 
 ``--max-output-lines`` is intentionally unavailable: a truncated patch could
 look complete or applicable.  Narrow the file scope with explicit files or

@@ -54,7 +54,8 @@ Global options precede the command, in the same style as Git.
 
 ``--sphinx-src DIR``
    Use ``DIR`` as the Sphinx source tree, enabling verified Phase 2 and Phase
-   3.  This is never inferred automatically.
+   3.  The source tree is never inferred automatically.  Verified commands
+   check for Sphinx ``>=9.2,<10`` before loading project configuration.
 
 ``--build-dir DIR``
    Reuse ``DIR`` for Sphinx output.  It requires ``--sphinx-src``; otherwise a
@@ -101,6 +102,9 @@ beside a valid RST file; it is never silently dropped as a non-RST operand.
 discovered file whose path matches ``PATTERN`` via ``pathlib.PurePath.match``
 — a bare filename with no slash matches that name at any depth under the
 recursive root.
+
+If Git status or a required changed-line diff fails, the command reports one
+worktree error before judging selected files or writing fixes.
 
 ********
 PHASES

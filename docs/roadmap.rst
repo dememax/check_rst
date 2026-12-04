@@ -50,6 +50,10 @@ The following capabilities are implemented and protected by tests:
   CLI, and the ``list-table`` transformation.
 * Unjudged-includer advisories in full and fast ``fix`` and ``diff``, including
   quiet and hygiene-only runs.  Previews report the advisory before any patch.
+* Git-scoped changed-line ranges share one diff per worktree snapshot.
+  A Git status or range failure stops the scoped run before per-file judgment.
+* Verified mode checks the installed Sphinx ``>=9.2,<10`` range.  Prose-word
+  samples use the stopword lists independently.
 * The self-contained ``hierarchy`` verb, shipped independently on 2026-08-09
   and documented in :doc:`guide`; it has no separate historical proposal below.
 * ``entitle``: wrap a document under a new top-level title, demoting its

@@ -36,6 +36,14 @@ and each includer's section tree revalidates.  Otherwise it keeps that file's
 titles and reports ``include.context-conflict`` or
 ``include.context-unavailable``; byte hygiene may still apply.
 
+Both modes report unjudged includers when the selection leaves any outside
+the check, including under ``--quiet`` and ``--no-adornments``.  Full
+``fix --no-adornments`` still confirms include sites for this advisory.
+
+A Git-scoped full fix refreshes the changed-line diff after writing.  If that
+refresh fails, the command exits with status 1 and leaves completed writes
+in place.
+
 *********
 OPTIONS
 *********
