@@ -48,6 +48,16 @@ Host environments
      - 3.14.10
      - 0.23
      - 9.1.0
+   * - E3
+     - gl63
+     - Gentoo Linux
+     - 6.18.65-gentoo
+     - Intel(R) Core(TM) i7-8750H CPU @ 2.20GHz
+     - 12
+     - 46.91
+     - 3.14.10
+     - 0.23
+     - 9.2.0
 
 ************
 Test suite
@@ -151,6 +161,25 @@ Test suite
      - 13.952547
      - 13.952547
      - 131.05
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - project-test-suite
+     - 1
+     - 2888
+     - 0
+     - 0
+     - 0
+     - 0
+     - 0
+     - 160.133032
+     - 160.133032
+     - 142.582120
+     - 142.582120
+     - 15.936567
+     - 15.936567
+     - 131.27
 
 ************
 Benchmarks
@@ -2754,6 +2783,651 @@ Benchmarks
      - 48.09
      - \_nested\_inline\_reparse=64, \_parse\_rst=1, \_read\_source=1
      - not compared
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-large-context-heuristic-toctree
+     - 3
+     - 0.296562
+     - 0.294435
+     - 0.275074
+     - 0.267001
+     - 0.019005
+     - 0.014010
+     - 40.23
+     - \_parse\_rst=1, \_read\_source=4
+     - not compared
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-large-context-verified-cold-no-toctree
+     - 3
+     - 0.992351
+     - 0.986043
+     - 0.921983
+     - 0.920324
+     - 0.070921
+     - 0.058963
+     - 85.12
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-large-context-verified-cold-toctree
+     - 3
+     - 0.988037
+     - 0.979538
+     - 0.916704
+     - 0.914603
+     - 0.063972
+     - 0.053989
+     - 85.45
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-large-context-verified-warm-no-toctree
+     - 3
+     - 0.801116
+     - 0.785201
+     - 0.728750
+     - 0.721379
+     - 0.062945
+     - 0.056963
+     - 83.74
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-large-context-verified-warm-toctree
+     - 3
+     - 0.795546
+     - 0.785066
+     - 0.736031
+     - 0.726735
+     - 0.059002
+     - 0.057978
+     - 83.66
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-large-outline-heuristic-toctree
+     - 3
+     - 0.302691
+     - 0.300309
+     - 0.276040
+     - 0.275328
+     - 0.024003
+     - 0.021987
+     - 40.04
+     - \_parse\_rst=1, \_read\_source=4
+     - not compared
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-large-outline-verified-cold-no-toctree
+     - 3
+     - 1.671411
+     - 1.669604
+     - 1.563550
+     - 1.556204
+     - 0.105975
+     - 0.102045
+     - 84.98
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1, run\_sphinx=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-large-outline-verified-cold-toctree
+     - 3
+     - 1.669075
+     - 1.659378
+     - 1.556353
+     - 1.539070
+     - 0.116803
+     - 0.113036
+     - 85.20
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1, run\_sphinx=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-large-outline-verified-warm-no-toctree
+     - 3
+     - 1.477237
+     - 1.473503
+     - 1.379317
+     - 1.347823
+     - 0.114952
+     - 0.097883
+     - 83.32
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1, run\_sphinx=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-large-outline-verified-warm-toctree
+     - 3
+     - 1.490417
+     - 1.474928
+     - 1.379599
+     - 1.360208
+     - 0.109076
+     - 0.108959
+     - 83.30
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1, run\_sphinx=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-small-context-heuristic-toctree
+     - 3
+     - 0.257474
+     - 0.251534
+     - 0.231975
+     - 0.229867
+     - 0.024997
+     - 0.017009
+     - 39.97
+     - \_parse\_rst=1, \_read\_source=4
+     - not compared
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-small-context-verified-cold-no-toctree
+     - 3
+     - 0.892402
+     - 0.891649
+     - 0.840806
+     - 0.818242
+     - 0.050988
+     - 0.048004
+     - 84.68
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-small-context-verified-cold-toctree
+     - 3
+     - 0.894555
+     - 0.893922
+     - 0.837192
+     - 0.829125
+     - 0.059920
+     - 0.055946
+     - 84.57
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-small-context-verified-warm-no-toctree
+     - 3
+     - 0.708213
+     - 0.694700
+     - 0.651290
+     - 0.642127
+     - 0.052010
+     - 0.045981
+     - 83.09
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-small-context-verified-warm-toctree
+     - 3
+     - 0.702207
+     - 0.696222
+     - 0.652539
+     - 0.636183
+     - 0.048979
+     - 0.042969
+     - 82.81
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-small-outline-heuristic-toctree
+     - 3
+     - 0.258172
+     - 0.251612
+     - 0.235856
+     - 0.233346
+     - 0.019990
+     - 0.018026
+     - 39.95
+     - \_parse\_rst=1, \_read\_source=4
+     - not compared
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-small-outline-verified-cold-no-toctree
+     - 3
+     - 1.570247
+     - 1.557754
+     - 1.452936
+     - 1.444075
+     - 0.111938
+     - 0.094946
+     - 84.33
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1, run\_sphinx=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-small-outline-verified-cold-toctree
+     - 3
+     - 1.567200
+     - 1.555821
+     - 1.455201
+     - 1.451331
+     - 0.104816
+     - 0.103947
+     - 84.43
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1, run\_sphinx=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-small-outline-verified-warm-no-toctree
+     - 3
+     - 1.370154
+     - 1.370077
+     - 1.276164
+     - 1.261416
+     - 0.097970
+     - 0.094010
+     - 83.04
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1, run\_sphinx=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-large-small-outline-verified-warm-toctree
+     - 3
+     - 1.370476
+     - 1.366699
+     - 1.272043
+     - 1.268747
+     - 0.098002
+     - 0.097983
+     - 82.96
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1, run\_sphinx=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-large-context-heuristic-toctree
+     - 3
+     - 0.295501
+     - 0.290482
+     - 0.269869
+     - 0.268143
+     - 0.026986
+     - 0.019946
+     - 40.05
+     - \_parse\_rst=1, \_read\_source=4
+     - not compared
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-large-context-verified-cold-no-toctree
+     - 3
+     - 0.765336
+     - 0.755484
+     - 0.701889
+     - 0.699858
+     - 0.055996
+     - 0.052991
+     - 82.54
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-large-context-verified-cold-toctree
+     - 3
+     - 0.769899
+     - 0.760544
+     - 0.703407
+     - 0.689689
+     - 0.065944
+     - 0.063970
+     - 82.61
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-large-context-verified-warm-no-toctree
+     - 3
+     - 0.735638
+     - 0.729899
+     - 0.670440
+     - 0.661682
+     - 0.065042
+     - 0.060013
+     - 82.99
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-large-context-verified-warm-toctree
+     - 3
+     - 0.735196
+     - 0.734397
+     - 0.669483
+     - 0.663010
+     - 0.065949
+     - 0.061922
+     - 83.04
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-large-outline-heuristic-toctree
+     - 3
+     - 0.291898
+     - 0.288852
+     - 0.267204
+     - 0.267038
+     - 0.021016
+     - 0.018022
+     - 40.21
+     - \_parse\_rst=1, \_read\_source=4
+     - not compared
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-large-outline-verified-cold-no-toctree
+     - 3
+     - 1.423796
+     - 1.421527
+     - 1.321912
+     - 1.315737
+     - 0.102081
+     - 0.084024
+     - 82.56
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1, run\_sphinx=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-large-outline-verified-cold-toctree
+     - 3
+     - 1.437208
+     - 1.430112
+     - 1.329237
+     - 1.317862
+     - 0.107938
+     - 0.094831
+     - 82.72
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1, run\_sphinx=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-large-outline-verified-warm-no-toctree
+     - 3
+     - 1.401601
+     - 1.392809
+     - 1.292984
+     - 1.288025
+     - 0.099997
+     - 0.098045
+     - 83.05
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1, run\_sphinx=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-large-outline-verified-warm-toctree
+     - 3
+     - 1.398610
+     - 1.393685
+     - 1.284344
+     - 1.270663
+     - 0.120835
+     - 0.093885
+     - 82.95
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1, run\_sphinx=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-small-context-heuristic-toctree
+     - 3
+     - 0.245626
+     - 0.245072
+     - 0.217877
+     - 0.215625
+     - 0.026984
+     - 0.022918
+     - 39.99
+     - \_parse\_rst=1, \_read\_source=4
+     - not compared
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-small-context-verified-cold-no-toctree
+     - 3
+     - 0.680737
+     - 0.674193
+     - 0.628396
+     - 0.627845
+     - 0.049973
+     - 0.045988
+     - 81.71
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-small-context-verified-cold-toctree
+     - 3
+     - 0.789287
+     - 0.673704
+     - 0.734603
+     - 0.602771
+     - 0.059993
+     - 0.053970
+     - 81.83
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-small-context-verified-warm-no-toctree
+     - 3
+     - 0.672010
+     - 0.629395
+     - 0.624246
+     - 0.579760
+     - 0.048979
+     - 0.046943
+     - 81.65
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-small-context-verified-warm-toctree
+     - 3
+     - 0.640406
+     - 0.636884
+     - 0.597823
+     - 0.591704
+     - 0.044977
+     - 0.041987
+     - 81.43
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-small-outline-heuristic-toctree
+     - 3
+     - 0.313047
+     - 0.283070
+     - 0.291237
+     - 0.262485
+     - 0.019960
+     - 0.019947
+     - 40.00
+     - \_parse\_rst=1, \_read\_source=4
+     - not compared
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-small-outline-verified-cold-no-toctree
+     - 3
+     - 1.298283
+     - 1.298001
+     - 1.198870
+     - 1.178449
+     - 0.101904
+     - 0.095995
+     - 81.99
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1, run\_sphinx=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-small-outline-verified-cold-toctree
+     - 3
+     - 1.304300
+     - 1.292262
+     - 1.207453
+     - 1.192389
+     - 0.097037
+     - 0.088013
+     - 81.97
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1, run\_sphinx=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-small-outline-verified-warm-no-toctree
+     - 3
+     - 1.378704
+     - 1.254007
+     - 1.272141
+     - 1.154542
+     - 0.106927
+     - 0.099960
+     - 81.31
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1, run\_sphinx=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - generated-small-small-outline-verified-warm-toctree
+     - 3
+     - 1.246547
+     - 1.245546
+     - 1.151802
+     - 1.144528
+     - 0.099072
+     - 0.077048
+     - 81.45
+     - \_build\_sphinx\_env=1, \_parse\_rst=1, \_read\_source=4, \_toctree\_anomalies=1, run\_sphinx=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - public-context-no-toctree-verified-cold
+     - 3
+     - 3.613701
+     - 3.593943
+     - 3.475977
+     - 3.458434
+     - 0.133939
+     - 0.132999
+     - 129.16
+     - \_build\_sphinx\_env=1, \_nested\_inline\_reparse=64, \_parse\_rst=1, \_read\_source=1, \_toctree\_anomalies=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - public-context-no-toctree-verified-warm
+     - 3
+     - 2.254655
+     - 2.230437
+     - 2.119415
+     - 2.118369
+     - 0.128015
+     - 0.109969
+     - 122.52
+     - \_build\_sphinx\_env=1, \_nested\_inline\_reparse=64, \_parse\_rst=1, \_read\_source=1, \_toctree\_anomalies=1
+     - yes
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - 0.7.5
+     - E3
+     - public-context-toctree-heuristic
+     - 3
+     - 0.686795
+     - 0.685191
+     - 0.653325
+     - 0.642690
+     - 0.038010
+     - 0.033016
+     - 48.51
+     - \_nested\_inline\_reparse=64, \_parse\_rst=1, \_read\_source=1
+     - not compared
 
 **************************
 Reader phase attribution
@@ -4457,3 +5131,562 @@ The unattributed remainder is the total median minus the sum of the phase median
      - 0.164591
      - 0.456668
      - 0.010870
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-large-context-heuristic-toctree
+     - heuristic
+     - 0.000185
+     - \—
+     - 0.025892
+     - \—
+     - 0.019076
+     - 0.026351
+     - 0.083007
+     - 0.011504
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-large-context-verified-cold-no-toctree
+     - verified-cold
+     - 0.000175
+     - 0.260614
+     - 0.025692
+     - 0.252187
+     - 0.069263
+     - 0.035871
+     - 0.656423
+     - 0.012620
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-large-context-verified-cold-toctree
+     - verified-cold
+     - 0.000169
+     - 0.264123
+     - 0.025269
+     - 0.244085
+     - 0.068345
+     - 0.035808
+     - 0.653308
+     - 0.015510
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-large-context-verified-warm-no-toctree
+     - verified-warm
+     - 0.000170
+     - 0.263584
+     - 0.024788
+     - 0.065908
+     - 0.070242
+     - 0.033008
+     - 0.473491
+     - 0.015790
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-large-context-verified-warm-toctree
+     - verified-warm
+     - 0.000171
+     - 0.261430
+     - 0.026352
+     - 0.064827
+     - 0.069350
+     - 0.033484
+     - 0.471270
+     - 0.015656
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-large-outline-heuristic-toctree
+     - heuristic
+     - 0.000208
+     - \—
+     - 0.026083
+     - \—
+     - 0.045771
+     - 0.001877
+     - 0.083843
+     - 0.009904
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-large-outline-verified-cold-no-toctree
+     - verified-cold
+     - 0.000175
+     - 0.260822
+     - 0.025457
+     - 0.938778
+     - 0.099711
+     - 0.001870
+     - 1.336571
+     - 0.009759
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-large-outline-verified-cold-toctree
+     - verified-cold
+     - 0.000179
+     - 0.263184
+     - 0.026376
+     - 0.936762
+     - 0.104874
+     - 0.001857
+     - 1.342438
+     - 0.009206
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-large-outline-verified-warm-no-toctree
+     - verified-warm
+     - 0.000179
+     - 0.262238
+     - 0.025786
+     - 0.754187
+     - 0.098656
+     - 0.001813
+     - 1.158420
+     - 0.015560
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-large-outline-verified-warm-toctree
+     - verified-warm
+     - 0.000187
+     - 0.256246
+     - 0.025701
+     - 0.754439
+     - 0.101230
+     - 0.001858
+     - 1.160591
+     - 0.020930
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-small-context-heuristic-toctree
+     - heuristic
+     - 0.000204
+     - \—
+     - 0.025914
+     - \—
+     - 0.001684
+     - 0.000715
+     - 0.038715
+     - 0.010198
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-small-context-verified-cold-no-toctree
+     - verified-cold
+     - 0.000176
+     - 0.259370
+     - 0.026257
+     - 0.242005
+     - 0.014506
+     - 0.012016
+     - 0.570520
+     - 0.016190
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-small-context-verified-cold-toctree
+     - verified-cold
+     - 0.000178
+     - 0.260453
+     - 0.025526
+     - 0.247383
+     - 0.019017
+     - 0.012812
+     - 0.578094
+     - 0.012724
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-small-context-verified-warm-no-toctree
+     - verified-warm
+     - 0.000174
+     - 0.271667
+     - 0.025513
+     - 0.050171
+     - 0.016130
+     - 0.007700
+     - 0.387831
+     - 0.016476
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-small-context-verified-warm-toctree
+     - verified-warm
+     - 0.000181
+     - 0.271787
+     - 0.025284
+     - 0.050780
+     - 0.016075
+     - 0.007994
+     - 0.382826
+     - 0.010725
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-small-outline-heuristic-toctree
+     - heuristic
+     - 0.000205
+     - \—
+     - 0.028733
+     - \—
+     - 0.002674
+     - 0.000043
+     - 0.041786
+     - 0.010132
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-small-outline-verified-cold-no-toctree
+     - verified-cold
+     - 0.000174
+     - 0.255511
+     - 0.025504
+     - 0.931134
+     - 0.016045
+     - 0.000045
+     - 1.240644
+     - 0.012231
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-small-outline-verified-cold-toctree
+     - verified-cold
+     - 0.000183
+     - 0.261768
+     - 0.025653
+     - 0.929034
+     - 0.015849
+     - 0.000045
+     - 1.248350
+     - 0.015817
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-small-outline-verified-warm-no-toctree
+     - verified-warm
+     - 0.000184
+     - 0.257221
+     - 0.026135
+     - 0.732100
+     - 0.018280
+     - 0.000052
+     - 1.047456
+     - 0.013484
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-large-small-outline-verified-warm-toctree
+     - verified-warm
+     - 0.000172
+     - 0.268621
+     - 0.025618
+     - 0.730531
+     - 0.017560
+     - 0.000050
+     - 1.058792
+     - 0.016240
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-large-context-heuristic-toctree
+     - heuristic
+     - 0.000211
+     - \—
+     - 0.020267
+     - \—
+     - 0.018962
+     - 0.026446
+     - 0.076960
+     - 0.011074
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-large-context-verified-cold-no-toctree
+     - verified-cold
+     - 0.000171
+     - 0.257838
+     - 0.018659
+     - 0.063238
+     - 0.062712
+     - 0.032298
+     - 0.448418
+     - 0.013502
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-large-context-verified-cold-toctree
+     - verified-cold
+     - 0.000187
+     - 0.258634
+     - 0.018769
+     - 0.063122
+     - 0.063384
+     - 0.028119
+     - 0.449840
+     - 0.017626
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-large-context-verified-warm-no-toctree
+     - verified-warm
+     - 0.000177
+     - 0.258132
+     - 0.020756
+     - 0.032288
+     - 0.060975
+     - 0.028826
+     - 0.416011
+     - 0.014857
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-large-context-verified-warm-toctree
+     - verified-warm
+     - 0.000183
+     - 0.261923
+     - 0.020941
+     - 0.032354
+     - 0.062710
+     - 0.029871
+     - 0.421407
+     - 0.013424
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-large-outline-heuristic-toctree
+     - heuristic
+     - 0.000195
+     - \—
+     - 0.018947
+     - \—
+     - 0.044880
+     - 0.001822
+     - 0.076612
+     - 0.010769
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-large-outline-verified-cold-no-toctree
+     - verified-cold
+     - 0.000179
+     - 0.252382
+     - 0.018784
+     - 0.722820
+     - 0.092133
+     - 0.001862
+     - 1.111891
+     - 0.023732
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-large-outline-verified-cold-toctree
+     - verified-cold
+     - 0.000182
+     - 0.254024
+     - 0.018829
+     - 0.722283
+     - 0.099864
+     - 0.001947
+     - 1.110824
+     - 0.013696
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-large-outline-verified-warm-no-toctree
+     - verified-warm
+     - 0.000176
+     - 0.257516
+     - 0.018184
+     - 0.699520
+     - 0.092186
+     - 0.001856
+     - 1.079073
+     - 0.009636
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-large-outline-verified-warm-toctree
+     - verified-warm
+     - 0.000205
+     - 0.255690
+     - 0.019705
+     - 0.691602
+     - 0.091781
+     - 0.001818
+     - 1.075789
+     - 0.014988
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-small-context-heuristic-toctree
+     - heuristic
+     - 0.000190
+     - \—
+     - 0.018905
+     - \—
+     - 0.001654
+     - 0.000700
+     - 0.031650
+     - 0.010201
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-small-context-verified-cold-no-toctree
+     - verified-cold
+     - 0.000171
+     - 0.256210
+     - 0.018344
+     - 0.061878
+     - 0.008989
+     - 0.003403
+     - 0.362753
+     - 0.013758
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-small-context-verified-cold-toctree
+     - verified-cold
+     - 0.000167
+     - 0.254707
+     - 0.018919
+     - 0.075565
+     - 0.009639
+     - 0.002984
+     - 0.393151
+     - 0.031169
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-small-context-verified-warm-no-toctree
+     - verified-warm
+     - 0.000191
+     - 0.268867
+     - 0.021529
+     - 0.017192
+     - 0.008947
+     - 0.002564
+     - 0.332469
+     - 0.013179
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-small-context-verified-warm-toctree
+     - verified-warm
+     - 0.000173
+     - 0.266787
+     - 0.022888
+     - 0.017960
+     - 0.010272
+     - 0.002651
+     - 0.333105
+     - 0.012374
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-small-outline-heuristic-toctree
+     - heuristic
+     - 0.000210
+     - \—
+     - 0.021763
+     - \—
+     - 0.002982
+     - 0.000046
+     - 0.036275
+     - 0.011275
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-small-outline-verified-cold-no-toctree
+     - verified-cold
+     - 0.000172
+     - 0.250503
+     - 0.018699
+     - 0.686137
+     - 0.010987
+     - 0.000043
+     - 0.981317
+     - 0.014777
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-small-outline-verified-cold-toctree
+     - verified-cold
+     - 0.000174
+     - 0.253085
+     - 0.018564
+     - 0.691591
+     - 0.010862
+     - 0.000046
+     - 0.987616
+     - 0.013293
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-small-outline-verified-warm-no-toctree
+     - verified-warm
+     - 0.000174
+     - 0.252116
+     - 0.019124
+     - 0.655563
+     - 0.011660
+     - 0.000050
+     - 0.946184
+     - 0.007499
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - generated-small-small-outline-verified-warm-toctree
+     - verified-warm
+     - 0.000180
+     - 0.248880
+     - 0.018549
+     - 0.646818
+     - 0.011045
+     - 0.000044
+     - 0.938917
+     - 0.013402
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - public-context-no-toctree-verified-cold
+     - verified-cold
+     - 0.000648
+     - 0.265968
+     - 0.075626
+     - 1.869687
+     - 0.548225
+     - 0.405062
+     - 3.175947
+     - 0.010732
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - public-context-no-toctree-verified-warm
+     - verified-warm
+     - 0.000616
+     - 0.262730
+     - 0.075069
+     - 0.519067
+     - 0.627102
+     - 0.246368
+     - 1.755422
+     - 0.024471
+   * - 2026-12-07T07:48:08Z
+     - a32cd842b53f
+     - E3
+     - public-context-toctree-heuristic
+     - heuristic
+     - 0.000667
+     - \—
+     - 0.077786
+     - \—
+     - 0.206920
+     - 0.161121
+     - 0.456933
+     - 0.010439
