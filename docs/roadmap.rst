@@ -167,6 +167,21 @@ The following capabilities are implemented and protected by tests:
   CLI and JSON contract version remains 2 because the directory result was a
   corrected false pass and no supported JSON member changed incompatibly.
 
+* 0.7.6 (2026-12-07): Git-scoped checking shares one changed-line snapshot
+  per worktree state, and full fix refreshes its ranges after writing.
+  Git status and range errors are reported as fail-closed diagnostics.
+  Git-selected ``list-table`` retains whole-file conversion without a range
+  preflight.
+
+  Full and fast diff report unjudged includers.  Full hygiene-only fix
+  reports them as well.  Unified-diff previews keep non-LF separators
+  within their records and mark an unterminated final line, so previously
+  unusable patches can be applied.
+
+  Installation requires Sphinx ``>=9.2,<10``.  Verified mode refuses an
+  unsupported Sphinx runtime before loading the project.  The CLI and JSON
+  contract version remains 2.
+
 ==================
 Agreed next work
 ==================
