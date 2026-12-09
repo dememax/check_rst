@@ -28,6 +28,12 @@ _TWO_FIXABLE = "####\nTitle\n####\n\n*******\nSection\n*******\n\nText.\n"
 _REMAP_BASE = "*****\nTop\n*****\n\n=======\nChild\n=======\n"
 _APPENDED_TITLE = "\n-----\nNew\n-----\n"
 _OUTSIDE_ADVICE = "suppressed fixable finding(s) outside the changed lines. Run diff --fast to preview fix --fast."
+_TRAILING_WHITESPACE = (
+    "trailing whitespace — docutils strips it before parsing, so it has no RST meaning (fix strips it from the source)"
+)
+_BARE_GUIDE = (
+    "guide.rst mentioned as plain text — did you mean a :doc:/:ref: cross-reference? possible target(s): 'guide'"
+)
 
 
 def _run(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str]:
@@ -46,6 +52,92 @@ def _doc(tmp_path: Path, text: str) -> Path:
 def _track_document(path: Path) -> None:
     _git(path.parent, "add", "--", path.name)
     _git(path.parent, "commit", "-m", "baseline")
+
+
+@pytest.fixture
+def verified_finding_args(tmp_path: Path) -> tuple[str, ...]:
+    (tmp_path / "conf.py").write_text("project = 'Example'\nroot_doc = 'index'\n", encoding="utf-8")
+    (tmp_path / "index.rst").write_text(
+        "#######\nIndex\n#######\n\n"
+        "Intro.  \n\n**Opener.** text follows.\n\nRead guide.rst.\n\n"
+        "See :doc:`missing`.\n\n.. toctree::\n\n   guide\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "guide.rst").write_text("#######\nGuide\n#######\n", encoding="utf-8")
+    return ("--no-config", "--sphinx-src", ".", "--build-dir", "_build", "check", "--word-samples", "0")
+
+
+def _ordinary_finding_lines(output: str) -> list[str]:
+    return [line for line in output.splitlines(keepends=True) if line.startswith(("index.rst:", "sphinx:"))]
+
+
+@pytest.mark.integration
+def test_check_verbose_codes_on_hygiene_open_verified_and_sphinx_findings(
+    tmp_path: Path, verified_finding_args: tuple[str, ...]
+) -> None:
+    result = _run_cli(tmp_path, *verified_finding_args, "--verbose", "index.rst")
+
+    assert result.returncode == 1
+    assert _ordinary_finding_lines(result.stdout) == [
+        f"index.rst:5: ERROR: [hygiene.trailing-whitespace] {_TRAILING_WHITESPACE}\n",
+        "index.rst:7: WARNING: [pseudo-heading.bold-opener] "
+        "bold paragraph opener 'Opener.' followed by 'text follows.' in section 'Index'\n",
+        f"index.rst:9: WARNING: [reference.bare-filename] {_BARE_GUIDE}\n",
+        "sphinx:11: WARNING: [sphinx.diagnostic] index.rst: unknown document: 'missing' [ref.doc]\n",
+    ]
+
+
+@pytest.mark.integration
+def test_check_default_finding_lines_keep_their_bytes(tmp_path: Path, verified_finding_args: tuple[str, ...]) -> None:
+    result = _run_cli(tmp_path, *verified_finding_args, "index.rst", env_overrides={"PYTHONIOENCODING": "utf-8"})
+    expected = (
+        f"index.rst:5: ERROR: {_TRAILING_WHITESPACE}\n"
+        "index.rst:7: WARNING: bold paragraph opener 'Opener.'\n"
+        f"index.rst:9: WARNING: {_BARE_GUIDE}\n"
+        "sphinx:11: WARNING: index.rst: unknown document: 'missing' [ref.doc]\n"
+    )
+
+    assert result.returncode == 1
+    assert "".join(_ordinary_finding_lines(result.stdout)).encode() == expected.encode()
+
+
+@pytest.mark.integration
+def test_check_verbose_does_not_add_text_to_json(tmp_path: Path, verified_finding_args: tuple[str, ...]) -> None:
+    # Disable the existing verbose-dependent prose samples and directive details.
+    command = (*verified_finding_args, "--format=json", "--no-directives")
+    plain = _run_cli(tmp_path, *command, "index.rst")
+    verbose = _run_cli(tmp_path, *command, "--verbose", "index.rst")
+
+    assert plain.returncode == verbose.returncode == 1
+    assert plain.stdout.encode() == verbose.stdout.encode()
+    report = json.loads(verbose.stdout)
+    findings = report["files"][0]["findings"] + report["sphinx_findings"]
+    assert [finding["code"] for finding in findings] == [
+        "hygiene.trailing-whitespace",
+        "reference.bare-filename",
+        "sphinx.diagnostic",
+    ]
+
+
+@pytest.mark.integration
+def test_check_verbose_preserves_finding_filters(tmp_path: Path, verified_finding_args: tuple[str, ...]) -> None:
+    result = _run_cli(tmp_path, *verified_finding_args, "--verbose", "--no-warnings", "--skip-fixable", "index.rst")
+
+    assert result.returncode == 0
+    assert _ordinary_finding_lines(result.stdout) == []
+    assert (
+        "0 error(s), 0 warning(s) (3 suppressed by --no-warnings), 1 auto-fixable finding(s) suppressed"
+        in result.stdout
+    )
+
+
+@pytest.mark.integration
+def test_diff_verbose_keeps_existing_finding_text(tmp_path: Path) -> None:
+    _doc(tmp_path, _ONE_WARNING)
+    result = _run_cli(tmp_path, "--no-config", "diff", "--verbose", "--word-samples", "0", "doc.rst")
+
+    assert result.returncode == 0
+    assert "doc.rst:5: WARNING: bold paragraph opener 'Opener.'" in result.stdout
 
 
 @pytest.mark.integration
