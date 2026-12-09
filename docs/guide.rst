@@ -603,7 +603,8 @@ retained WARNING leaves the text report but stays counted — a per-file
 ``--verbose`` — and stays in JSON with ``retained: {reason}``.  When a
 whole-file check finds no WARNING for an entry, because the construct changed
 or was removed, the entry is reported as a stale WARNING to update or delete; a
-hunk-scoped run does not judge staleness.  Malformed entries fail loudly, and
+hunk-scoped run does not judge staleness.  Verbose reasons and stale warnings use
+the sidecar's project-relative owning path.  Malformed entries fail loudly, and
 ``--no-config`` ignores the file like any project configuration.
 
 ===============================

@@ -407,9 +407,8 @@ def _report_retained(
 ) -> None:
     """Name retained WARNINGs without reporting them as open findings.
 
-    The per-file line uses the checked path like every per-file line; each
-    verbose reason line starts from the retention's identity path in the
-    sidecar and applies the text selection's display spelling.
+    The count uses the checked file's report path. Each verbose reason
+    uses the owning source path from the retention's sidecar identity.
     """
     if not retained_v or args.quiet:
         return
@@ -418,7 +417,6 @@ def _report_retained(
         own = _relative_to_root(path.resolve(), project_root.resolve())
         for finding in retained_v:
             location = finding.source or (own.as_posix() if own is not None else str(path))
-            location = report_paths.source(location)
             print(f"  retained {location}:{finding.lineno} [{finding.code}]: {finding.retained}")
 
 
@@ -1302,7 +1300,7 @@ def _report_stale_retentions(args: argparse.Namespace, suppress_findings: bool, 
         if not suppress_findings:
             _emit_report_line(
                 f"{RETAINED_FILE}: WARNING: retain entry {retention.entry} "
-                f"({state.report_paths.source(retention.path)}, {retention.code}) "
+                f"({retention.path}, {retention.code}) "
                 "matches no current WARNING — update or remove it",
                 "WARNING",
             )
