@@ -914,12 +914,29 @@ def test_cli_fix_only_composes_hygiene_and_structure_with_structured_output(
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == ("check_rst: fast scope — explicit/whole-file; hygiene and hierarchy are whole-file")
     assert lines[1] == (
-        f"{document}: fixed — BOM 1, CRLF line endings 5, trailing whitespace lines 1, structural lines 2"
+        f"{document}: fixed — 1 BOM, 5 CRLF line endings, 1 trailing whitespace line, 2 structural lines"
     )
     assert lines[-1] == ("check_rst: 1 file(s) processed, 0 error(s), 1 file(s) fixed [fast]")
     assert "Phase 1" not in "\n".join(lines)
     assert "Phase 2" not in "\n".join(lines)
     assert "Phase 3" not in "\n".join(lines)
+
+
+@pytest.mark.integration
+def test_cli_fix_only_reports_one_structural_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    document = tmp_path / "test.rst"
+    document.write_text("######\nTitle\n#######\n\nBody.\n", encoding="utf-8")
+    monkeypatch.setattr("sys.argv", ["check_rst.py", "--no-config", "fix", "--fast", "test.rst"])
+
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+
+    assert exc.value.code == 0
+    assert document.read_text(encoding="utf-8") == "#######\nTitle\n#######\n\nBody.\n"
+    assert "test.rst: fixed — 1 structural line" in capsys.readouterr().out.splitlines()
 
 
 @pytest.mark.integration
@@ -1175,8 +1192,7 @@ def test_cli_fix_only_no_adornments_is_hygiene_only(
     assert exc.value.code == 0
     assert document.read_text(encoding="utf-8") == _BAD_BLOCK
     out = capsys.readouterr().out
-    assert "CRLF line endings 7" in out
-    assert "structural lines" not in out
+    assert f"{document}: fixed — 7 CRLF line endings" in out.splitlines()
 
 
 @pytest.mark.integration

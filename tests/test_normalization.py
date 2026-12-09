@@ -236,7 +236,7 @@ def test_hygiene_trailing_whitespace_structured_count() -> None:
     assert normalized == "one\n\nthree\n"
     assert len(findings) == 3
     assert counts.trailing_whitespace == 3
-    assert counts.describe() == "trailing whitespace lines 3"
+    assert counts.describe() == "3 trailing whitespace lines"
 
 
 @pytest.mark.unit
