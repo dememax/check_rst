@@ -145,11 +145,12 @@ def _range_diff_calls(calls: list[DiffCall]) -> list[DiffCall]:
     [
         ("bare-check", ("check",), 1),
         ("git-scope-check", ("check", "--git-scope", "{files}"), 1),
+        ("git-scope-review", ("check", "--skip-fixable", "--git-scope", "{files}"), 1),
         ("git-scope-diff", ("diff", "--git-scope", "{files}"), 1),
         ("git-scope-fix", ("fix", "--git-scope", "{files}"), 2),
         ("bare-fix-fast", ("fix", "--fast"), 1),
     ],
-    ids=["bare-check", "git-scope-check", "git-scope-diff", "git-scope-fix", "bare-fix-fast"],
+    ids=["bare-check", "git-scope-check", "git-scope-review", "git-scope-diff", "git-scope-fix", "bare-fix-fast"],
 )
 def test_git_scoped_ranges_construct_fixed_diffs_per_invocation(
     tmp_git_repo: Path,
@@ -173,6 +174,10 @@ def test_git_scoped_ranges_construct_fixed_diffs_per_invocation(
         assert exit_code == 0
         for index, path in enumerate(selected):
             assert path.read_text(encoding="utf-8") == _title(f"Expanded page {index}")
+    elif row == "git-scope-review":
+        assert exit_code == 0
+        for path in selected:
+            assert f"↷ {path.name}: 1 auto-fixable finding(s) suppressed" in output
     else:
         assert exit_code == 1
         for index, path in enumerate(selected):

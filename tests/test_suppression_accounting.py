@@ -15,6 +15,8 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
+from _support import _git
+from test_cli_black_box import _run_cli
 
 from check_rst import cli
 
@@ -23,6 +25,9 @@ if TYPE_CHECKING:
 
 _ONE_WARNING = "#######\nTitle\n#######\n\n**Opener.** text follows.\n"
 _TWO_FIXABLE = "####\nTitle\n####\n\n*******\nSection\n*******\n\nText.\n"
+_REMAP_BASE = "*****\nTop\n*****\n\n=======\nChild\n=======\n"
+_APPENDED_TITLE = "\n-----\nNew\n-----\n"
+_OUTSIDE_ADVICE = "suppressed fixable finding(s) outside the changed lines. Run diff --fast to preview fix --fast."
 
 
 def _run(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str]:
@@ -36,6 +41,11 @@ def _doc(tmp_path: Path, text: str) -> Path:
     path = tmp_path / "doc.rst"
     path.write_text(text, encoding="utf-8")
     return path
+
+
+def _track_document(path: Path) -> None:
+    _git(path.parent, "add", "--", path.name)
+    _git(path.parent, "commit", "-m", "baseline")
 
 
 @pytest.mark.integration
@@ -81,6 +91,86 @@ def test_skip_fixable_summary_and_json_count_suppressed_fixable_findings(
     assert code == 0
     assert "0 error(s), 0 warning(s), 2 auto-fixable finding(s) suppressed" in out
     assert json.loads(json_out)["summary"]["suppressed"] == {"warnings": 0, "fixable": 2, "restatements": 0}
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("selection", ["bare", "git-scope", "quiet"])
+def test_skip_fixable_reports_outside_changed_lines(tmp_git_repo: Path, selection: str) -> None:
+    path = _doc(tmp_git_repo, _REMAP_BASE)
+    _track_document(path)
+    path.write_text(_REMAP_BASE + _APPENDED_TITLE, encoding="utf-8")
+    options = {
+        "bare": (),
+        "git-scope": ("--git-scope", path.name),
+        "quiet": ("--quiet",),
+    }[selection]
+    shown_path = path.name if selection == "git-scope" else str(path)
+
+    result = _run_cli(
+        tmp_git_repo, "--no-config", "check", "--skip-fixable", *options, env_overrides={"PYTHONIOENCODING": "utf-8"}
+    )
+
+    assert result.returncode == 0
+    lines = result.stdout.encode("utf-8").splitlines(keepends=True)
+    original = f"↷ {shown_path}: 3 auto-fixable finding(s) suppressed\n".encode()
+    assert lines.count(original) == (0 if selection == "quiet" else 1)
+    advisory = f"↷ {shown_path}: 2 {_OUTSIDE_ADVICE}\n".encode()
+    assert advisory in lines
+    if selection != "quiet":
+        assert lines.index(advisory) == lines.index(original) + 1
+    assert lines[-1].startswith(b"check_rst: 1 file(s) checked, 0 error(s), 0 warning(s), 3 auto-fixable")
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("selection", ["inside", "untracked", "explicit"])
+def test_skip_fixable_omits_outside_count_without_outside_anchors(tmp_git_repo: Path, selection: str) -> None:
+    if selection == "inside":
+        baseline = "#####\nTop\n#####\n"
+        edited = baseline + "\n****\nNew\n****\n"
+    else:
+        baseline = _REMAP_BASE
+        edited = baseline + _APPENDED_TITLE
+    path = _doc(tmp_git_repo, baseline)
+    if selection != "untracked":
+        _track_document(path)
+    path.write_text(edited, encoding="utf-8")
+
+    operands = (path.name,) if selection == "explicit" else ()
+    result = _run_cli(tmp_git_repo, "--no-config", "check", "--skip-fixable", *operands)
+
+    count = 1 if selection == "inside" else 3
+    assert result.returncode == 0
+    assert f"{count} auto-fixable finding(s) suppressed" in result.stdout
+    assert "outside the changed lines" not in result.stdout
+
+
+@pytest.mark.integration
+def test_skip_fixable_counts_distinct_outside_findings_at_one_anchor(tmp_git_repo: Path) -> None:
+    # The BOM and trailing whitespace each produce a finding at line 1.
+    baseline = "\ufeffHistory.  \n"
+    path = _doc(tmp_git_repo, baseline)
+    _track_document(path)
+    path.write_text(baseline + "\nNew paragraph.\n", encoding="utf-8")
+
+    result = _run_cli(tmp_git_repo, "--no-config", "check", "--skip-fixable", "--no-adornments")
+
+    assert result.returncode == 0
+    assert f"↷ {path}: 2 auto-fixable finding(s) suppressed" in result.stdout
+    assert f"↷ {path}: 2 {_OUTSIDE_ADVICE}" in result.stdout
+
+
+@pytest.mark.integration
+def test_skip_fixable_scoped_json_keeps_existing_suppression_totals(tmp_git_repo: Path) -> None:
+    path = _doc(tmp_git_repo, _REMAP_BASE)
+    _track_document(path)
+    path.write_text(_REMAP_BASE + _APPENDED_TITLE, encoding="utf-8")
+
+    result = _run_cli(tmp_git_repo, "--no-config", "check", "--skip-fixable", "--format=json")
+
+    assert result.returncode == 0
+    data = json.loads(result.stdout)
+    assert data["schema_version"] == 1
+    assert data["summary"]["suppressed"] == {"warnings": 0, "fixable": 3, "restatements": 0}
 
 
 @pytest.mark.integration
