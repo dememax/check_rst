@@ -2631,30 +2631,38 @@ def test_bare_filenames_file_role_suppresses_documents_and_assets(tmp_path: Path
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("base", ["source", "project", "absolute", "include", "same-destination"])
-def test_bare_filenames_resolve_a_qualified_document_exactly(tmp_path: Path, base: str) -> None:
+@pytest.mark.parametrize("base", ["source", "project", "absolute", "include", "include-absolute", "same-destination"])
+def test_bare_filenames_resolve_a_qualified_document_exactly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, base: str
+) -> None:
     source = tmp_path / "docs"
     (source / "fragments").mkdir(parents=True)
+    included = base in {"include", "include-absolute"}
     root = "reader" if base == "same-destination" else "pages/reader"
-    target = "fragments/topic" if base == "include" else "sub/topic"
+    target = "fragments/topic" if included else "sub/topic"
     mention = {
-        "source": "sub/topic.rst",
         "project": "docs/sub/topic.rst",
         "absolute": str(source / "sub/topic.rst"),
-        "include": "./topic.rst",
-        "same-destination": "sub/topic.rst",
-    }[base]
+    }.get(base, "./topic.rst" if included else "sub/topic.rst")
     body = f"See {mention}.\n"
-    if base == "include":
-        (source / "fragments/note.inc").write_text(f"Introduction.\n\n{body}", encoding="utf-8")
+    fragment = source / "fragments/note.inc"
+    if included:
+        fragment.write_text(f"Introduction.\n\n{body}", encoding="utf-8")
         body = ".. include:: ../fragments/note.inc\n"
+        # Docutils writes a relative source only with a common top-level directory.
+        invocation = tmp_path / "invocation"
+        invocation.mkdir()
+        monkeypatch.chdir(invocation if base == "include" else tmp_path.anchor)
     env = _build_multi_file_env(
         source,
         {root: f"Reader\n======\n\n{body}", target: "Topic\n=====\n", "other/topic": "Other\n=====\n"},
     )
+    if included:
+        recorded = "../docs/fragments/note.inc" if base == "include" else str(fragment)
+        assert any(node.source == recorded for node in env.get_doctree(root).findall())
     findings = _sphinx.check_bare_filenames(env, root, _document.Document(source / f"{root}.rst", tmp_path))
 
-    location = ("docs/fragments/note.inc", 3) if base == "include" else (None, 4)
+    location = ("docs/fragments/note.inc", 3) if included else (None, 4)
     assert [(finding.source, finding.lineno, finding.location_exact) for finding in findings] == [(*location, True)]
     assert findings[0].text == (
         f"{mention} mentioned as plain text — did you mean a :doc:/:ref: cross-reference? possible target(s): {target!r}"
