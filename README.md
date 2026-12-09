@@ -14,6 +14,9 @@ Authors and reviewers keep control of wording and structure, while the tool
 materializes character-exact syntax and returns verified structure for people
 and AI agents.
 
+The [knowledge-base guide](docs/knowledge-base.rst) shows how to use these checks
+in an agent-maintained knowledge base.
+
 ## What it is not
 
 Unlike whole-document reformatters such as Black and Prettier, `check_rst`

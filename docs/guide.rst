@@ -89,6 +89,7 @@ whose subject matches the task instead of loading implementation history
 and the roadmap on every use:
 
 * :doc:`example` — one complete check/fix/analyse demonstration;
+* :doc:`knowledge-base` — checking an agent-maintained knowledge base;
 * :doc:`rules` — why semantic WARNINGs remain human decisions;
 * :doc:`development` — the feedback loop and evidence from real use;
 * :doc:`roadmap` — open, completed, deferred, and declined ideas;

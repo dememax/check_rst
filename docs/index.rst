@@ -20,6 +20,7 @@ and Sphinx documentation.
 
    guide
    example
+   knowledge-base
    rules
    development
    performance-history
