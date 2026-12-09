@@ -233,8 +233,8 @@ def test_rubric_locations_ignore_directive_text_in_literal_blocks(
 
     text, findings = _cli_rubric_findings(path, monkeypatch, capsys)
 
-    assert f"{path}:8: WARNING: '.. rubric:: Real'" in text
-    assert f"{path}:14: WARNING: '.. rubric:: Second Real'" in text
+    assert f"{path}:8: WARNING: [pseudo-heading.rubric] '.. rubric:: Real'" in text
+    assert f"{path}:14: WARNING: [pseudo-heading.rubric] '.. rubric:: Second Real'" in text
     assert [(lineno, message) for _source, lineno, message in findings] == [
         (8, "'.. rubric:: Real"),
         (14, "'.. rubric:: Second Real"),
@@ -272,7 +272,7 @@ def test_rubric_location_ignores_an_earlier_unflagged_block_quote(
 
     text, findings = _cli_rubric_findings(path, monkeypatch, capsys)
 
-    assert f"{path}:13: WARNING: '.. rubric:: In Container'" in text
+    assert f"{path}:13: WARNING: [pseudo-heading.rubric] '.. rubric:: In Container'" in text
     assert [(lineno, message) for _source, lineno, message in findings] == [
         (13, "'.. rubric:: In Container"),
     ]
@@ -309,7 +309,7 @@ def test_clipped_rubric_locations_use_the_surviving_line_and_collapse_duplicates
 
     text, findings = _cli_rubric_findings(path, monkeypatch, capsys)
 
-    assert "frag.rst:10: WARNING: '.. rubric:: Surviving'" in text
+    assert "frag.rst:10: WARNING: [pseudo-heading.rubric] '.. rubric:: Surviving'" in text
     assert text.count("'.. rubric:: Surviving' detected") == 1
     assert sorted(findings) == [
         ("frag.rst", 6, "'.. rubric:: Clipped"),
