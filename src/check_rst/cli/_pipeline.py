@@ -46,6 +46,7 @@ from ._helpers import (
 )
 from ._lint import check_directives, check_homoglyphs, check_nested_inline_markup
 from ._output import (
+    ReportPaths,
     _emit_final_status,
     _emit_report_line,
     _in_source_order,
@@ -101,6 +102,7 @@ class _PipelineState:
     phase helper's inputs and mutations inspectable and type-checked.
     """
 
+    report_paths: ReportPaths = dataclasses.field(default_factory=ReportPaths)
     total_errors: int = 0
     hidden_errors: int = 0
     whole_file: bool = True
@@ -312,6 +314,7 @@ def _plan_normal_fixes(
 ) -> None:
     """Plan the complete full-pipeline fix selection before any write."""
     for path in files:
+        filename = state.report_paths.file(path)
         planning = _include_planning(args, path)
         include_guard, structure = planning.guard_text, planning.stage
         try:
@@ -330,15 +333,17 @@ def _plan_normal_fixes(
         except UnicodeDecodeError as exc:
             err_line = exc.object.count(b"\n", 0, exc.start) + 1
             _emit_report_line(
-                f"{path}:{err_line}: ERROR: not valid UTF-8 ({exc.reason} at byte offset {exc.start})",
+                f"{filename}:{err_line}: ERROR: not valid UTF-8 ({exc.reason} at byte offset {exc.start})",
                 "ERROR",
             )
             state.total_errors += 1
         except OSError as exc:
-            _emit_report_line(f"check_rst: {path}: ERROR: cannot read input: {exc}", "ERROR")
+            _emit_report_line(
+                f"check_rst: {filename}: ERROR: cannot read input: {state.report_paths.error(exc)}", "ERROR"
+            )
             state.total_errors += 1
         except RuntimeError as exc:
-            _emit_report_line(f"check_rst: {path}: ERROR: {exc}", "ERROR")
+            _emit_report_line(f"check_rst: {filename}: ERROR: {exc}", "ERROR")
             state.total_errors += 1
 
     if state.total_errors:
@@ -354,7 +359,7 @@ def _apply_normal_fixes(files: list[pathlib.Path], state: _PipelineState) -> Non
         try:
             state.fix_results[path] = _apply_fix_plan(state.fix_plans[path])
         except (OSError, RuntimeError) as exc:
-            state.fix_errors[path] = str(exc)
+            state.fix_errors[path] = state.report_paths.error(exc)
 
 
 def _apply_retentions(
@@ -398,20 +403,22 @@ def _report_retained(
     path: pathlib.Path,
     retained_v: list[Finding],
     project_root: pathlib.Path,
+    report_paths: ReportPaths,
 ) -> None:
     """Name retained WARNINGs without reporting them as open findings.
 
     The per-file line uses the checked path like every per-file line; each
-    verbose reason line names the retention's identity path, the value an
-    author finds in the sidecar.
+    verbose reason line starts from the retention's identity path in the
+    sidecar and applies the text selection's display spelling.
     """
     if not retained_v or args.quiet:
         return
-    print(f"↷ {path}: {len(retained_v)} retained WARNING(s)")
+    print(f"↷ {report_paths.file(path)}: {len(retained_v)} retained WARNING(s)")
     if args.verbose:
         own = _relative_to_root(path.resolve(), project_root.resolve())
         for finding in retained_v:
             location = finding.source or (own.as_posix() if own is not None else str(path))
+            location = report_paths.source(location)
             print(f"  retained {location}:{finding.lineno} [{finding.code}]: {finding.retained}")
 
 
@@ -501,6 +508,7 @@ def _run_phase1(
 ) -> None:
     """Run byte/RST checks and accumulate one normalized document per file."""
     show_code = args.command == "check" and args.verbose
+    report_paths = state.report_paths
     # ------------------------------------------------------------------ Phase 1
     mode_tag = " [fix]" if args.fix else " [diff]" if args.diff else ""
     if not args.quiet:
@@ -512,6 +520,7 @@ def _run_phase1(
     targets, joined_documents = _sphinx_scope(args, files)
     sphinx_owned = {pathlib.Path(os.path.abspath(path)) for path in [*targets, *joined_documents]}
     for path in files:
+        pstr = report_paths.file(path)
         # A fragment's includer, joined to the check (CR-43 P5c), is judged
         # whole-file even when the run is scoped to Git hunks.
         is_joined = pathlib.Path(os.path.abspath(path)) in joined
@@ -525,11 +534,10 @@ def _run_phase1(
                     "findings": [],
                 }
             else:
-                _emit_report_line(f"{path}: ERROR: file not found", "ERROR")
+                _emit_report_line(f"{pstr}: ERROR: file not found", "ERROR")
             state.total_errors += 1
             continue
 
-        pstr = str(path)
         verified_path = pathlib.Path(os.path.abspath(path)) in sphinx_owned
         if args.sphinx_src is not None and not verified_path and not args.quiet:
             inside = path.resolve().is_relative_to(args.sphinx_src.resolve())
@@ -555,7 +563,7 @@ def _run_phase1(
         document = Document(path, project_root)
         if args.json:
             state.json_records[path] = {
-                "path": pstr,
+                "path": str(path),
                 "mode": "verified" if verified_path else "heuristic",
                 "outline": [],
                 "findings": [],
@@ -583,11 +591,11 @@ def _run_phase1(
             state.total_errors += 1
             continue
         except OSError as exc:
-            msg = f"cannot read input: {exc}"
+            msg = f"cannot read input: {report_paths.error(exc)}"
             if args.json:
                 state.json_records[path]["error"] = msg
             else:
-                _emit_report_line(f"check_rst: {path}: ERROR: {msg}", "ERROR")
+                _emit_report_line(f"check_rst: {pstr}: ERROR: {msg}", "ERROR")
             state.total_errors += 1
             continue
         include_refusals: list[Finding] = []
@@ -595,12 +603,12 @@ def _run_phase1(
             plan = state.fix_plans[path]
             include_refusals = [refusal for refusal in plan.refusals if refusal.code in _INCLUDE_REFUSAL_CODES]
             if path in state.fix_errors:
-                _emit_report_line(f"check_rst: {path}: ERROR: cannot write fix: {state.fix_errors[path]}", "ERROR")
+                _emit_report_line(f"check_rst: {pstr}: ERROR: cannot write fix: {state.fix_errors[path]}", "ERROR")
                 state.total_errors += 1
                 continue
             result = state.fix_results[path]
             if result.changed:
-                state.fixed_files.add(pstr)
+                state.fixed_files.add(str(path))
             if plan.include_refusal_kind is not None:
                 state.include_refusal_kinds[plan.include_refusal_kind] += 1
             hygiene_fixed = any(
@@ -628,10 +636,12 @@ def _run_phase1(
                 state.suppressed_fixable_details[path].extend(hygiene_v)
             else:
                 if args.diff:
-                    state.would_change.add(pstr)  # fix_hygiene would rewrite this file
+                    state.would_change.add(str(path))  # fix_hygiene would rewrite this file
                 if args.json:
                     state.json_records[path]["findings"].extend(hygiene_v)
-                e, w = _print_findings(hygiene_v, pstr, args.no_warnings, suppress_findings, show_code=show_code)
+                e, w = _print_findings(
+                    hygiene_v, pstr, args.no_warnings, suppress_findings, show_code=show_code, report_paths=report_paths
+                )
                 state.total_errors += e
                 state.hidden_errors += e if suppress_findings else 0
                 state.total_warnings += w
@@ -654,7 +664,7 @@ def _run_phase1(
             include_refusals = [refusal for refusal in diff_plan.refusals if refusal.code in _INCLUDE_REFUSAL_CODES]
             ds = render_plan_diff(diff_plan)
             if ds:
-                state.would_change.add(pstr)
+                state.would_change.add(str(path))
                 print(ds, end="")
             elif not args.quiet:
                 print(f"  {pstr}: no hygiene/adornment/hierarchy fixes needed")
@@ -702,7 +712,7 @@ def _run_phase1(
                         document,
                         None if file_whole else document.ranges,
                         all_v,
-                        str(relative) if relative is not None else str(path),
+                        report_paths.selected.get(path, str(relative) if relative is not None else str(path)),
                     )
                 )
             if args.skip_fixable:
@@ -747,7 +757,9 @@ def _run_phase1(
             state.judged_paths.update(include.resolved for include in document.includes)
         if args.json:
             state.json_records[path]["findings"].extend(phase1_v)
-        e, w = _print_findings(open_v, pstr, args.no_warnings, suppress_findings, show_code=show_code)
+        e, w = _print_findings(
+            open_v, pstr, args.no_warnings, suppress_findings, show_code=show_code, report_paths=report_paths
+        )
         state.total_errors += e
         state.hidden_errors += e if suppress_findings else 0
         state.total_warnings += w
@@ -759,7 +771,7 @@ def _run_phase1(
         # that a filter hid what it found.
         if directive_v == [] and not args.quiet:
             print(f"✓ {pstr}: directives OK")
-        _report_retained(args, path, retained_v, project_root)
+        _report_retained(args, path, retained_v, project_root, report_paths)
 
         if args.skip_fixable and state.suppressed_fixable[path]:
             if not args.quiet:
@@ -843,6 +855,7 @@ def _run_sphinx_phases(
 ) -> None:
     """Run heuristic or verified Sphinx structure and build checks."""
     show_code = args.command == "check" and args.verbose
+    report_paths = state.report_paths
     # ------------------------------------------------------------ Phase 2 & 3
     if not args.quiet:
         print()
@@ -951,11 +964,13 @@ def _run_sphinx_phases(
                 print("-" * 40)
 
             with _timing.PHASE_TIMINGS.phase(_timing.VERIFIED_ENVIRONMENT):
-                env, phase2_warning_text = _build_sphinx_env_checked(args.sphinx_src, build_dir, files=verified_files)
+                env, phase2_warning_text = _build_sphinx_env_checked(
+                    args.sphinx_src, build_dir, files=verified_files, report_path=report_paths.resolved_file
+                )
             unavailable = [path for path in verified_files if _docname_for(env, path) is None]
             if unavailable:
                 for path in unavailable:
-                    print(f"check_rst: {path}: not part of the --sphinx-src environment")
+                    print(f"check_rst: {report_paths.file(path)}: not part of the --sphinx-src environment")
                 raise SystemExit(1)
             # Phase 2's OWN build warnings — see _build_sphinx_env's
             # docstring for why these would otherwise vanish between here
@@ -1023,14 +1038,19 @@ def _run_sphinx_phases(
                 if args.json:
                     state.json_records[path]["findings"].extend(verified_v)
                 e, w = _print_findings(
-                    verified_open_v, str(path), args.no_warnings, suppress_findings, show_code=show_code
+                    verified_open_v,
+                    report_paths.file(path),
+                    args.no_warnings,
+                    suppress_findings,
+                    show_code=show_code,
+                    report_paths=report_paths,
                 )
                 state.total_errors += e
                 state.hidden_errors += e if suppress_findings else 0
                 state.total_warnings += w
                 state.suppressed_warnings += _hidden_warnings(args, verified_open_v)
                 state.retained_count += len(verified_retained_v)
-                _report_retained(args, path, verified_retained_v, project_root)
+                _report_retained(args, path, verified_retained_v, project_root, report_paths)
             if args.outline or args.json:
                 for path in files:
                     if args.outline and _outline_reader_refusal(args, path) is not None:
@@ -1247,7 +1267,9 @@ def _run_sphinx_phases(
                 state.sphinx_findings_json = [
                     _finding_record(f) for f in sphinx_v if not args.no_warnings or f.severity != Severity.WARNING
                 ]
-            e, w = _print_findings(sphinx_v, "sphinx", args.no_warnings, suppress_findings, show_code=show_code)
+            e, w = _print_findings(
+                sphinx_v, "sphinx", args.no_warnings, suppress_findings, show_code=show_code, report_paths=report_paths
+            )
             if not args.quiet:
                 if restatements:
                     print(f"↷ sphinx: {restatements} proven fixable restatement(s) suppressed")
@@ -1279,7 +1301,8 @@ def _report_stale_retentions(args: argparse.Namespace, suppress_findings: bool, 
         state.total_warnings += 1
         if not suppress_findings:
             _emit_report_line(
-                f"{RETAINED_FILE}: WARNING: retain entry {retention.entry} ({retention.path}, {retention.code}) "
+                f"{RETAINED_FILE}: WARNING: retain entry {retention.entry} "
+                f"({state.report_paths.source(retention.path)}, {retention.code}) "
                 "matches no current WARNING — update or remove it",
                 "WARNING",
             )
@@ -1566,6 +1589,8 @@ def _run_check_pipeline(
     config_applied: list[str],
     config_inactive: list[str],
     retained: RetainedSet | None = None,
+    *,
+    report_paths: ReportPaths,
 ) -> NoReturn:
     """The check/fix/diff Phase 1-3 pipeline shared by all three verbs
     (they're one algorithm parameterized by args.fix/args.diff/args.json/
@@ -1588,7 +1613,7 @@ def _run_check_pipeline(
         # Emit before any patch, which can end with an unterminated hunk line.
         _print_unjudged_includer_status(getattr(args, "unjudged_includers", 0), verb="diff", possible=False)
 
-    state = _PipelineState(retained=retained, whole_file=whole_file)
+    state = _PipelineState(report_paths=report_paths, retained=retained, whole_file=whole_file)
 
     if args.fix:
         _plan_normal_fixes(args, files, whole_file, project_root, state)

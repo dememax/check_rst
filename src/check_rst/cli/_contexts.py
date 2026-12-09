@@ -633,7 +633,7 @@ class ContextStage:
             return list(refusals)
         # One physical finding per (code, line), with every context that
         # proves it: rule 2 names the contexts in which it holds.
-        found: dict[tuple[str, int], tuple[Finding, list[str], bool]] = {}
+        found: dict[tuple[str, int], tuple[Finding, dict[pathlib.Path, str], bool]] = {}
         for root, _label in self.roots:
             composition = self.composer.compose(root, self.own, lines)
             itself = root.resolve() == self.own
@@ -662,13 +662,13 @@ class ContextStage:
                     if origin is not None and origin.path == self.own:
                         own.append(dataclasses.replace(finding, lineno=origin.index + 1))
             for finding in own:
-                entry = found.setdefault((finding.code, finding.lineno), (finding, [], False))
+                entry = found.setdefault((finding.code, finding.lineno), (finding, {}, False))
                 if itself:
                     found[finding.code, finding.lineno] = (entry[0], entry[1], True)
-                elif self._shown(root) not in entry[1]:
-                    entry[1].append(self._shown(root))
+                else:
+                    entry[1].setdefault(root, self._shown(root))
         return sorted(
-            (self._named(finding, documents, itself) for finding, documents, itself in found.values()),
+            (self._named(finding, list(documents.values()), itself) for finding, documents, itself in found.values()),
             key=lambda finding: finding.lineno,
         )
 
@@ -969,7 +969,7 @@ class ContextStage:
         return list(first.lines), ()
 
     def _shown(self, path: pathlib.Path) -> str:
-        return self.composer.universe.shown(path)
+        return self.composer.universe.displayed(path)
 
     def _finding(self, lineno: int, text: str) -> Finding:
         return Finding(
@@ -1219,7 +1219,7 @@ def full_mode_planning(
     )
     roots, cycle = graph.root_contexts(real, standalone=universe.standalone)
     if cycle is not None:
-        site = f"{universe.shown(cycle.includer)}:{cycle.line}"
+        site = f"{universe.displayed(cycle.includer)}:{cycle.line}"
         cyclic = IncludeGuard("uncomposable", site, "it is part of an include cycle", cycle)
         return ContextPlan(guard or cyclic, None, standalone)
     if (
@@ -1240,7 +1240,7 @@ def full_mode_planning(
         guard = guard or IncludeGuard("transformed", sphinx.transform)
         alone = [(path, _STANDALONE)] if standalone and not own_includes else []
         return ContextPlan(guard, ContextStage(composer, path, alone) if alone else None, standalone)
-    candidates = [(root, universe.shown(root)) for root in roots]
+    candidates = [(root, universe.displayed(root)) for root in roots]
     if standalone:
         candidates.append((path, _STANDALONE))
     available: list[tuple[pathlib.Path, str]] = []
@@ -1249,7 +1249,7 @@ def full_mode_planning(
             composition = composer.compose(root, real, own_lines or [])
         except _UncomposableError as error:
             if guard is None:
-                site = f"{universe.shown(error.site.includer)}:{error.site.line}"
+                site = f"{universe.displayed(error.site.includer)}:{error.site.line}"
                 guard = IncludeGuard("uncomposable", site, error.reason, error.site)
             continue
         # A lexical root whose own path never reaches the file, through a

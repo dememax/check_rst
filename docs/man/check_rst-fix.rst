@@ -28,6 +28,10 @@ Apply Phase 0 byte hygiene and Phase 1 adornment/hierarchy geometry.  The
 command rejects the complete selected set before writing if any file has an
 unresolved Git merge entry.  Semantic WARNINGs remain author decisions.
 
+In both modes, bare Git selection shows selected paths in reports relative
+to the worktree root.  Explicit paths, including ``--git-scope`` operands,
+are shown as supplied.
+
 Full ``fix`` plans a selected file in every available include context and in
 its standalone use when one is declared or proven.  It applies a structural
 edit only when every available include context needs the same physical edit,

@@ -28,6 +28,11 @@ Run Phase 0 byte hygiene, Phase 1 RST lint, Phase 2 structure checks, and,
 with ``--sphinx-src``, the Phase 3 Sphinx build.  The command does not modify
 source files.
 
+With bare Git selection, text reports show selected paths relative to the
+worktree root, regardless of the invocation directory.  Explicit paths,
+including ``--git-scope`` operands, are shown as supplied.  JSON keeps the
+absolute paths of bare-selected files.
+
 When a selected file is included structurally, title-model findings are judged
 in its effective documents rather than in a fictitious standalone reading.
 Every transitive includer discovered for that file is joined read-only and

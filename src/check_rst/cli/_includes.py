@@ -58,7 +58,7 @@ from typing import TYPE_CHECKING
 from . import _helpers
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Sequence
+    from collections.abc import Iterable, Iterator, Mapping, Sequence
 
     import pygit2
 
@@ -874,8 +874,10 @@ class IncludeUniverse:
         sphinx_src: pathlib.Path | None,
         cwd: pathlib.Path,
         suffixes: Sequence[str] = (".rst",),
+        report_paths: Mapping[pathlib.Path, str] | None = None,
     ) -> None:
         self.working = cwd.resolve()
+        self.report_paths = report_paths or {}
         self.sphinx_src = sphinx_src
         self.roots, self.uncovered = discovery_roots(files, config_root=config_root, sphinx_src=sphinx_src, cwd=cwd)
         self.graph = IncludeGraph.scan(self.roots, sphinx_src=sphinx_src, suffixes=suffixes)
@@ -893,6 +895,10 @@ class IncludeUniverse:
             return absolute.relative_to(self.working).as_posix()
         return absolute.as_posix()
 
+    def displayed(self, path: pathlib.Path) -> str:
+        absolute = pathlib.Path(os.path.abspath(path))
+        return self.report_paths.get(absolute) or self.shown(path)
+
     def unavailable_guard(self, path: pathlib.Path) -> IncludeGuard | None:
         """Return why *path* has an include context no parse can compose:
         a declared fragment, no root covering it, or an incomplete graph."""
@@ -905,14 +911,14 @@ class IncludeUniverse:
         if unreadable := [item for item in self.graph.unreadable if item.resolve() != real]:
             # A file's own read failure is its command's to report, as for
             # any file it cannot read; only another file can hide an include.
-            return IncludeGuard("unreadable", ", ".join(self.shown(item) for item in unreadable))
+            return IncludeGuard("unreadable", ", ".join(self.displayed(item) for item in unreadable))
         if unresolved := [site for site in self.graph.unresolved if site.canonical_includer != real]:
             # As for a read failure, a file's own site cannot hide its includer.
             # One physical site found in several variants is shown once.
             shown = list(dict.fromkeys((site.includer, site.line, site.argument) for site in unresolved))
             includer, line, argument = shown[0]
             more = f" (and {len(shown) - 1} more)" if len(shown) > 1 else ""
-            return IncludeGuard("unresolved", f"{self.shown(includer)}:{line} includes {argument!r}{more}")
+            return IncludeGuard("unresolved", f"{self.displayed(includer)}:{line} includes {argument!r}{more}")
         return None
 
     def fast_guard(self, path: pathlib.Path) -> IncludeGuard | None:
@@ -928,13 +934,13 @@ class IncludeUniverse:
         if sites := self.graph.includers(real):
             others = len({site.includer for site in sites}) - 1
             more = f" and {others} more" if others else ""
-            return IncludeGuard("included", f"{self.shown(sites[0].includer)}:{sites[0].line}{more}")
+            return IncludeGuard("included", f"{self.displayed(sites[0].includer)}:{sites[0].line}{more}")
         if guard is not None:
             return guard
         if (site := _first_structural_site(path, sphinx_src=self.sphinx_src)) is not None:
             # Q1: the includer's own plan ignores whatever its fragments add,
             # so changing its styles could restructure the composed document.
-            return IncludeGuard("includes", f"{self.shown(site.target)} at line {site.line}")
+            return IncludeGuard("includes", f"{self.displayed(site.target)} at line {site.line}")
         return None
 
 
@@ -965,9 +971,12 @@ def fast_include_analysis(
     config_root: pathlib.Path | None,
     sphinx_src: pathlib.Path | None,
     cwd: pathlib.Path,
+    report_paths: Mapping[pathlib.Path, str] | None = None,
 ) -> tuple[dict[pathlib.Path, IncludeGuard], tuple[tuple[pathlib.Path, pathlib.Path], ...]]:
     """Return fast guards and unselected includers from one lexical scan."""
-    universe = IncludeUniverse(files, roles=roles, config_root=config_root, sphinx_src=sphinx_src, cwd=cwd)
+    universe = IncludeUniverse(
+        files, roles=roles, config_root=config_root, sphinx_src=sphinx_src, cwd=cwd, report_paths=report_paths
+    )
     guards: dict[pathlib.Path, IncludeGuard] = {}
     for path in files:
         if (guard := universe.fast_guard(path)) is not None:

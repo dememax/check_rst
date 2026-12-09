@@ -879,6 +879,14 @@ by that remap receives one complete canonical block in the same plan, including
 its length and overline form; headings whose style is not remapped remain
 outside the hunk-local geometry pass.
 
+When Git selects files without operands, text reports from ``check``, ``fix``
+and ``diff`` name selected files relative to the worktree root.  For example,
+``sub/a.rst`` appears the same from the root and from ``sub/``.  This also
+applies to reports in fast mode.  Explicit operands, including the
+``--git-scope`` allowlist, are shown as supplied.  JSON paths and unified diff
+headers retain their existing spelling, so a preview can contain a
+worktree-relative report path and an absolute patch path for the same file.
+
 For tracked files in bare mode or ``--git-scope``, ``check --skip-fixable``
 prints an advisory if any suppressed fixable findings are anchored outside
 the changed lines.  Several findings can share an anchor, and one finding
@@ -2114,6 +2122,9 @@ jump-to-error, a build-task problem matcher, anything that expects
 gcc/clang/mypy-style diagnostics.  A leading glyph — even a single,
 consistent one — breaks that: it puts a character before the path
 that the tooling's pattern doesn't expect.
+
+For bare Git selection, resolve selected file paths in findings from the
+worktree root, even when the command runs from a subdirectory.
 
 ``--quiet`` is the supported way to see findings without progress narration.
 A leading glyph was once tried and removed; that history is recorded under

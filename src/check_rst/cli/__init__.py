@@ -32,7 +32,9 @@ from ._helpers import (
 from ._labels import project_targets, target_location
 from ._list_table import _plan_list_table_file
 from ._output import (
+    DEFAULT_REPORT_PATHS,
     OutputBudgetSink,
+    ReportPaths,
     _emit_final_status,
     _emit_report_line,
     _hints_shown,
@@ -124,6 +126,7 @@ def _run_fix_only(
     scope: str,
     quiet: bool,
     verbose: bool,
+    report_paths: ReportPaths,
     include_guards: dict[pathlib.Path, tuple[str, str]] | None = None,
     unjudged_includers: int = 0,
 ) -> NoReturn:
@@ -134,6 +137,7 @@ def _run_fix_only(
     plans: list[FixPlan] = []
     errors = 0
     for path in files:
+        filename = report_paths.file(path)
         guard = (include_guards or {}).get(path.resolve())
         try:
             plans.append(
@@ -149,15 +153,15 @@ def _run_fix_only(
         except UnicodeDecodeError as exc:
             err_line = exc.object.count(b"\n", 0, exc.start) + 1
             _emit_report_line(
-                f"{path}:{err_line}: ERROR: not valid UTF-8 ({exc.reason} at byte offset {exc.start})",
+                f"{filename}:{err_line}: ERROR: not valid UTF-8 ({exc.reason} at byte offset {exc.start})",
                 "ERROR",
             )
             errors += 1
         except OSError as exc:
-            _emit_report_line(f"check_rst: {path}: ERROR: cannot read input: {exc}", "ERROR")
+            _emit_report_line(f"check_rst: {filename}: ERROR: cannot read input: {report_paths.error(exc)}", "ERROR")
             errors += 1
         except RuntimeError as exc:
-            _emit_report_line(f"check_rst: {path}: ERROR: {exc}", "ERROR")
+            _emit_report_line(f"check_rst: {filename}: ERROR: {exc}", "ERROR")
             errors += 1
 
     if errors:
@@ -167,7 +171,7 @@ def _run_fix_only(
 
     # A refused title model leaves that file's titles untouched; the plan
     # still applies its byte hygiene, and the refusal fails the run.
-    errors += _report_refusals(plans)
+    errors += _report_refusals(plans, report_paths)
 
     results: list[FixResult] = []
     for plan in plans:
@@ -175,16 +179,16 @@ def _run_fix_only(
             result = _formatting._apply_fix_plan(plan)
         except (OSError, RuntimeError) as exc:
             _emit_report_line(
-                f"check_rst: {plan.path}: ERROR: cannot write fix: {exc}",
+                f"check_rst: {report_paths.file(plan.path)}: ERROR: cannot write fix: {report_paths.error(exc)}",
                 "ERROR",
             )
             errors += 1
             break
         results.append(result)
         if not quiet and result.changed:
-            print(f"{result.path}: fixed — {result.counts.describe()}")
+            print(f"{report_paths.file(result.path)}: fixed — {result.counts.describe()}")
         elif not quiet and verbose:
-            print(f"{result.path}: no fixable changes")
+            print(f"{report_paths.file(result.path)}: no fixable changes")
 
     fixed = sum(result.changed for result in results)
     _print_unjudged_includer_status(unjudged_includers, verb="fix", possible=True)
@@ -195,12 +199,14 @@ def _run_fix_only(
     raise SystemExit(1 if errors else 0)
 
 
-def _report_refusals(plans: list[FixPlan]) -> int:
+def _report_refusals(plans: list[FixPlan], report_paths: ReportPaths) -> int:
     """Print every title-model refusal in *plans* and return how many there were."""
     count = 0
     for plan in plans:
         for refusal in plan.refusals:
-            _emit_report_line(f"{plan.path}:{refusal.lineno}: ERROR: fix refused — {refusal.text}", "ERROR")
+            _emit_report_line(
+                f"{report_paths.file(plan.path)}:{refusal.lineno}: ERROR: fix refused — {refusal.text}", "ERROR"
+            )
             count += 1
     return count
 
@@ -1184,6 +1190,7 @@ def _run_diff_only(
     project_root: pathlib.Path,
     *,
     no_adornments: bool,
+    report_paths: ReportPaths,
     include_guards: dict[pathlib.Path, tuple[str, str]] | None = None,
     unjudged_includers: int = 0,
 ) -> NoReturn:
@@ -1193,6 +1200,7 @@ def _run_diff_only(
     preview_changes = 0
     errors = 0
     for path in files:
+        filename = report_paths.file(path)
         guard = (include_guards or {}).get(path.resolve())
         try:
             plan = _plan_fix(
@@ -1206,22 +1214,22 @@ def _run_diff_only(
         except UnicodeDecodeError as exc:
             err_line = exc.object.count(b"\n", 0, exc.start) + 1
             _emit_report_line(
-                f"{path}:{err_line}: ERROR: not valid UTF-8 ({exc.reason} at byte offset {exc.start})",
+                f"{filename}:{err_line}: ERROR: not valid UTF-8 ({exc.reason} at byte offset {exc.start})",
                 "ERROR",
             )
             errors += 1
             continue
         except OSError as exc:
-            _emit_report_line(f"check_rst: {path}: ERROR: cannot read input: {exc}", "ERROR")
+            _emit_report_line(f"check_rst: {filename}: ERROR: cannot read input: {report_paths.error(exc)}", "ERROR")
             errors += 1
             continue
         except RuntimeError as exc:
             # The same report fix --fast gives for a plan that fails its
             # convergence check: an ERROR line, never a traceback.
-            _emit_report_line(f"check_rst: {path}: ERROR: {exc}", "ERROR")
+            _emit_report_line(f"check_rst: {filename}: ERROR: {exc}", "ERROR")
             errors += 1
             continue
-        errors += _report_refusals([plan])
+        errors += _report_refusals([plan], report_paths)
         preview = render_plan_diff(plan)
         if preview:
             print(preview, end="")
@@ -1467,18 +1475,19 @@ def _run_targets(args: argparse.Namespace, runtime_metadata: dict[str, Any]) -> 
 
 def _discover_and_validate_files(
     args: argparse.Namespace, project_root: pathlib.Path
-) -> tuple[list[pathlib.Path], bool]:
+) -> tuple[list[pathlib.Path], bool, ReportPaths]:
     """Resolve which files this run operates on, then validate the complete
     selection before any check or fixer touches disk. Split out of _main()
     (found by code review: _main was a single ~1000-line function with no
     seams) — recursive/git-scope/explicit-file selection, then de-dup by
     resolved path, then the invalid-file/foreign-file(--sphinx-src)/
     unresolved-merge checks every verb past this point depends on having
-    already passed. Returns (files, whole_file); every early-exit path
-    here calls sys.exit itself — a typo or unresolved conflict must abort
+    already passed. Returns the files, scope flag and report labels.
+    Every early-exit path calls sys.exit itself — a typo or unresolved conflict must abort
     atomically, never report partial progress (the precedent of the former
     --fix-only flag, now fix --fast, preserved via the _print_fix_only_status
-    calls below)."""
+    calls below). Report paths are kept separately from selected inputs."""
+    display_root = None
     if args.recursive:
         # A directory scope is just as deliberate as naming files — always
         # checked in full. Validate every directory up front (fail loudly on
@@ -1513,7 +1522,12 @@ def _discover_and_validate_files(
         # file: fail before filtering so a mixed list cannot pass partially.
         # Other non-.rst entries remain silent drops, which keeps the raw
         # output of "git diff --name-only HEAD" safe.
-        raw_files: list[pathlib.Path] = args.files or _helpers._changed_rst_files(project_root)
+        if args.files:
+            raw_files: list[pathlib.Path] = args.files
+        elif args.command in {"check", "fix", "diff"} and not args.json:
+            display_root, raw_files = _helpers._changed_rst_selection(project_root)
+        else:
+            raw_files = _helpers._changed_rst_files(project_root)
         for path in args.files:
             if path.is_dir():
                 _cli_fail(f"{path} is a directory: use --recursive to check the .rst files under it")
@@ -1566,6 +1580,12 @@ def _discover_and_validate_files(
     for path in files:
         unique_files.setdefault(path.resolve(), path)
     files = list(unique_files.values())
+    report_paths = DEFAULT_REPORT_PATHS
+    if display_root is not None:
+        labels = {path: path.relative_to(display_root).as_posix() for path in files}
+        report_paths = ReportPaths(
+            project_root.resolve(), labels, {physical: labels[path] for physical, path in unique_files.items()}
+        )
 
     # Validate the complete input set before starting any check or fixer.
     # Positional files are one requested operation: a typo must not allow
@@ -1575,7 +1595,7 @@ def _discover_and_validate_files(
     if invalid_files:
         for path in invalid_files:
             problem = "file not found" if not path.exists() else "not a regular file"
-            print(f"check_rst: {path}: {problem}")
+            print(f"check_rst: {report_paths.file(path)}: {problem}")
         if args.fix_only:
             _print_fix_only_status(len(files), len(invalid_files), 0)
         sys.exit(1)
@@ -1583,12 +1603,14 @@ def _discover_and_validate_files(
     unmerged_files = _unmerged_files(files)
     if unmerged_files:
         for path in unmerged_files:
-            print(f"check_rst: {path}: unresolved Git merge conflict — resolve before checking or fixing")
+            print(
+                f"check_rst: {report_paths.file(path)}: unresolved Git merge conflict — resolve before checking or fixing"
+            )
         if args.fix_only:
             _print_fix_only_status(len(files), len(unmerged_files), 0)
         sys.exit(1)
 
-    return files, whole_file
+    return files, whole_file, report_paths
 
 
 def _require_verified_sphinx(option: str) -> NoReturn:
@@ -1785,7 +1807,7 @@ def _main() -> None:
         _run_targets(args, runtime_metadata)
 
     with _timing.PHASE_TIMINGS.phase(_timing.CONFIGURATION_DISCOVERY):
-        files, whole_file = _discover_and_validate_files(args, project_root)
+        files, whole_file, report_paths = _discover_and_validate_files(args, project_root)
     fast_hygiene_only = (args.fix_only or args.diff_only) and args.no_adornments
     # list-table uses Git to select files, then checks each conversion whole-file.
     if not whole_file and not fast_hygiene_only and args.command != "list-table":
@@ -1810,7 +1832,9 @@ def _main() -> None:
         and (not args.no_adornments or args.command in {"fix", "diff"})
     ):
         with _timing.PHASE_TIMINGS.phase(_timing.INCLUDE_UNIVERSE):
-            args.include_planning, joined = _full_include_planning(args, loaded_config, files)
+            args.include_planning, joined = _full_include_planning(
+                args, loaded_config, files, report_paths=report_paths
+            )
     else:
         args.include_planning, joined = {}, []
     _populate_reader_contexts(args, files)
@@ -1831,7 +1855,9 @@ def _main() -> None:
             scope = f"{selection}/whole-file; hygiene and hierarchy are whole-file"
         else:
             scope = "Git-selected/diff-scoped adornment geometry; hygiene and hierarchy are whole-file"
-        include_guards, unjudged_includers = _fast_include_data(args, loaded_config, files, verb="fix")
+        include_guards, unjudged_includers = _fast_include_data(
+            args, loaded_config, files, verb="fix", report_paths=report_paths
+        )
         _run_fix_only(
             files,
             whole_file,
@@ -1840,6 +1866,7 @@ def _main() -> None:
             scope=scope,
             quiet=args.quiet,
             verbose=args.verbose,
+            report_paths=report_paths,
             include_guards=include_guards,
             unjudged_includers=len(unjudged_includers),
         )
@@ -1867,12 +1894,15 @@ def _main() -> None:
             )
 
     if args.diff_only:
-        include_guards, unjudged_includers = _fast_include_data(args, loaded_config, files, verb="diff")
+        include_guards, unjudged_includers = _fast_include_data(
+            args, loaded_config, files, verb="diff", report_paths=report_paths
+        )
         _run_diff_only(
             files,
             whole_file,
             project_root,
             no_adornments=args.no_adornments,
+            report_paths=report_paths,
             include_guards=include_guards,
             unjudged_includers=len(unjudged_includers),
         )
@@ -1904,6 +1934,7 @@ def _main() -> None:
             # The sidecar is project configuration: discovered beside the selected
             # config, and skipped by --no-config like the config itself.
             None if args.no_config else load_retained(loaded_config.root),
+            report_paths=report_paths,
         )
 
 
@@ -2072,6 +2103,7 @@ def _full_include_planning(
     files: list[pathlib.Path],
     *,
     prepared_facts: _sphinx.PlanningFacts | None = None,
+    report_paths: ReportPaths = DEFAULT_REPORT_PATHS,
 ) -> tuple[dict[pathlib.Path, IncludePlanning], list[tuple[pathlib.Path, str]]]:
     """Return, by canonical path, each file's full-mode include planning
     (CR-43 P4 and P5), plus unselected includers for check, fix, or diff.
@@ -2103,6 +2135,7 @@ def _full_include_planning(
         sphinx_src=_discovery_sphinx_src(args, loaded_config),
         cwd=pathlib.Path.cwd(),
         suffixes=facts.suffixes if facts is not None else (".rst",),
+        report_paths=report_paths.selected,
     )
     composer = _contexts.Composer(universe)
     composer.confirm_sites()
@@ -2111,7 +2144,7 @@ def _full_include_planning(
         # Lexical identity throughout: two aliases of one file are two
         # documents, each with its own includes (Codex's P5 review).
         joined = [
-            (pathlib.Path(universe.shown(includer)), universe.shown(fragment))
+            (pathlib.Path(universe.shown(includer)), universe.displayed(fragment))
             for includer, fragment in _includes.unselected_lexical_includers(universe, files)
         ]
     if args.no_adornments:
@@ -2259,6 +2292,7 @@ def _fast_include_data(
     files: list[pathlib.Path],
     *,
     verb: str,
+    report_paths: ReportPaths = DEFAULT_REPORT_PATHS,
 ) -> tuple[dict[pathlib.Path, tuple[str, str]], tuple[tuple[pathlib.Path, pathlib.Path], ...]]:
     """Return rendered guards and unselected includers from one fast scan."""
     guards, includers = _includes.fast_include_analysis(
@@ -2267,6 +2301,7 @@ def _fast_include_data(
         config_root=loaded_config.root if loaded_config.source else None,
         sphinx_src=_discovery_sphinx_src(args, loaded_config),
         cwd=pathlib.Path.cwd(),
+        report_paths=report_paths.selected,
     )
     configured = bool(loaded_config.source)
     rendered = {

@@ -495,6 +495,8 @@ def _checked_sphinx_build(
     sphinx_src: pathlib.Path,
     build_dir: pathlib.Path,
     files: list[pathlib.Path] | None = None,
+    *,
+    report_path: Callable[[pathlib.Path], str] = str,
 ) -> tuple[sphinx.environment.BuildEnvironment, str]:
     """Run one supplied build and reconstruct once only after a torn read."""
     try:
@@ -507,7 +509,7 @@ def _checked_sphinx_build(
             torn = set()
             env, warning_text = _build_sphinx_env(sphinx_src, build_dir, retry_files, torn_out=torn)
         if torn:
-            names = ", ".join(str(path) for path in sorted(torn))
+            names = ", ".join(report_path(path) for path in sorted(torn))
             print(
                 f"check_rst: source changed while Sphinx was building and stayed unstable "
                 f"after one retry: {names}\n"
@@ -525,6 +527,8 @@ def _build_sphinx_env_checked(
     sphinx_src: pathlib.Path,
     build_dir: pathlib.Path,
     files: list[pathlib.Path] | None = None,
+    *,
+    report_path: Callable[[pathlib.Path], str] = str,
 ) -> tuple[sphinx.environment.BuildEnvironment, str]:
     """CLI boundary for _build_sphinx_env: one diagnostic, never a traceback.
 
@@ -543,7 +547,7 @@ def _build_sphinx_env_checked(
     def first_build(torn: set[pathlib.Path]) -> tuple[sphinx.environment.BuildEnvironment, str]:
         return _build_sphinx_env(sphinx_src, build_dir, files, torn_out=torn)
 
-    return _checked_sphinx_build(first_build, sphinx_src, build_dir, files)
+    return _checked_sphinx_build(first_build, sphinx_src, build_dir, files, report_path=report_path)
 
 
 def _source_was_transformed(env: sphinx.environment.BuildEnvironment, docname: str) -> bool:

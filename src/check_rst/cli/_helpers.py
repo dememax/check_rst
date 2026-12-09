@@ -320,7 +320,12 @@ def _indented_extent(
 def _changed_rst_files(
     project_root: pathlib.Path | None = None,
 ) -> list[pathlib.Path]:
-    """Return modified + untracked *.rst files from the selected Git project.
+    """Return modified and untracked RST files from the selected Git project."""
+    return _changed_rst_selection(project_root)[1]
+
+
+def _changed_rst_selection(project_root: pathlib.Path | None) -> tuple[pathlib.Path, list[pathlib.Path]]:
+    """Return the worktree root and its modified and untracked RST files.
 
     Exits with a clean one-line diagnostic when PROJECT_ROOT is not inside
     a git repository: bare invocation's contract is git auto-detection, so
@@ -345,7 +350,7 @@ def _changed_rst_files(
         candidate = worktree_root / path
         if candidate.suffix == ".rst" and candidate.is_file():
             files.append(candidate)
-    return files
+    return worktree_root, files
 
 
 def _unmerged_files(files: list[pathlib.Path]) -> list[pathlib.Path]:

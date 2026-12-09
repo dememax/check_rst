@@ -39,6 +39,11 @@ advisory on standard output before any patch.  This applies under
 full mode still confirms include sites in a hygiene-only preview.  Standard
 output is a report that may contain unified diff hunks.
 
+For bare Git selection, report lines show selected paths relative to the
+worktree root, including in fast mode.  Unified diff headers still use the
+absolute paths of bare-selected files.  Explicit paths, including
+``--git-scope`` operands, are shown as supplied.
+
 On Unix, a strict UTF-8 output stream is switched to ``surrogateescape`` so
 diff headers preserve undecodable filename bytes.  A strict non-UTF-8
 stream instead uses ``backslashreplace`` to display those bytes as

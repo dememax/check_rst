@@ -6,11 +6,13 @@ from __future__ import annotations
 
 import collections
 import contextlib
+import dataclasses
 import os
+import pathlib
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Mapping
     from typing import TextIO
 
 
@@ -32,6 +34,53 @@ from ._types import (
     ToctreeEntry,
     _plural,
 )
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class ReportPaths:
+    """Worktree-relative labels for the files selected by a bare text run."""
+
+    project_root: pathlib.Path = pathlib.Path()
+    selected: Mapping[pathlib.Path, str] = dataclasses.field(default_factory=dict)
+    physical: Mapping[pathlib.Path, str] = dataclasses.field(default_factory=dict)
+
+    def file(self, path: pathlib.Path) -> str:
+        return self.selected.get(path, str(path))
+
+    def resolved_file(self, path: pathlib.Path) -> str:
+        return self.physical.get(path, str(path))
+
+    def source(self, name: str) -> str:
+        """Display a project-relative or absolute physical source label."""
+        return self.physical.get(self.project_root / name, name) if self.physical else name
+
+    def error(self, error: OSError | RuntimeError) -> str:
+        """Keep the original diagnostic, relabeling any structured selected filenames."""
+        detail = str(error)
+        if self.selected and isinstance(error, OSError):
+            for name in (error.filename, error.filename2):
+                if not isinstance(name, (str, bytes, pathlib.Path)):
+                    continue
+                label = self.selected.get(pathlib.Path(os.fsdecode(name)))
+                if label is not None:
+                    replacement = type(name)(label) if not isinstance(name, bytes) else os.fsencode(label)
+                    detail = detail.replace(repr(name), repr(replacement))
+        return detail
+
+    def sphinx_finding(self, finding: Finding) -> Finding:
+        """Relabel the known source prefix while keeping the diagnostic body and suggestions."""
+        origin = finding.sphinx
+        if origin is None or origin.path is None or origin.path not in self.physical:
+            return finding
+        path = origin.path
+        old = path.relative_to(self.project_root) if path.is_relative_to(self.project_root) else path
+        prefix = f"{old}: "
+        if not finding.text.startswith(prefix):
+            return finding
+        return dataclasses.replace(finding, text=f"{self.physical[path]}: {finding.text.removeprefix(prefix)}")
+
+
+DEFAULT_REPORT_PATHS = ReportPaths()
 
 
 def _configure_stdout_for_filesystem_paths(stream: TextIO) -> None:
@@ -516,6 +565,7 @@ def _print_findings(
     suppress: bool = False,
     *,
     show_code: bool = False,
+    report_paths: ReportPaths = DEFAULT_REPORT_PATHS,
 ) -> tuple[int, int]:
     """Print findings; return (error count, visible-warning count).
 
@@ -529,7 +579,6 @@ def _print_findings(
     n_errors = 0
     n_warnings = 0
     for f in findings:
-        finding_prefix = f.source or prefix
         if f.severity == Severity.WARNING:
             if no_warnings:
                 continue
@@ -540,13 +589,14 @@ def _print_findings(
             report_kind = "ERROR"
         if suppress:
             continue
+        finding_prefix = report_paths.source(f.source) if f.source else prefix
         # No leading glyph (Max, 2026-07-20: "we break de-facto compiler alike
         # output... those prefixes are optional, we've got the text warning or
         # error" — added to the contract, see docs/guide.rst, "De-facto
         # compiler output").  Bare "{prefix}:{f}" already reads as
         # "path:line: WARNING: message" via Finding.__str__ — the shape generic
         # tooling (IDE problem matchers, editor jump-to-error) parses.
-        display = str(f)
+        display = str(report_paths.sphinx_finding(f))
         if show_code:
             line, severity, message = display.split(": ", 2)
             display = f"{line}: {severity}: [{f.code.value}] {message}"
