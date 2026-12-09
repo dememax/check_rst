@@ -303,6 +303,18 @@ def _normalized_text(path: Path) -> str:
 
 
 @pytest.mark.unit
+def test_integration_distinguishes_consumers_from_self_validation() -> None:
+    integration = _normalized_text(DOCS_DIR / "integration.rst")
+    boundary = integration.partition("Standalone project boundary")[2].partition("Installation")[0]
+
+    assert "Consumers run the installed command" in boundary
+    assert (
+        "This repository validates its own checkout from the repository root with "
+        "``PYTHONPATH=src python3.14 -m check_rst`` so the validation loop exercises the implementation under change."
+    ) in boundary
+
+
+@pytest.mark.unit
 def test_guide_defines_the_title_placeholder_as_check_rst_terminology() -> None:
     """CR-47: "placeholder" is check_rst's authoring convention, never a term of
     reStructuredText, Docutils or Sphinx.  Its first normative definition says
