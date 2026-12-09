@@ -259,9 +259,9 @@ def test_empty_dedicated_config_stops_discovery_and_selects_heuristic_mode(
 
     assert exc.value.code == 0
     out = capsys.readouterr().out
-    assert "config: .check_rst.toml — no Sphinx settings applied" in out
     assert "Phase 3: Sphinx build — skipped" in out
     assert not marker.exists()
+    assert "config: .check_rst.toml — no option values applied from this file" in out.splitlines()
 
 
 @pytest.mark.integration
@@ -539,6 +539,9 @@ def test_explicit_config_values_are_overridden_by_cli_paths(
     out = capsys.readouterr().out
     assert "no conf.py" not in out
     assert "not a directory" not in out
+    assert f"Phase 2: Python Sphinx rules ({build_dir})" in out
+    assert f"Phase 3: Sphinx build integrity ({build_dir})" in out
+    assert f"config: {config.resolve()} — no option values applied from this file" in out.splitlines()
 
 
 @pytest.mark.integration

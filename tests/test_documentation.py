@@ -315,6 +315,18 @@ def test_integration_distinguishes_consumers_from_self_validation() -> None:
 
 
 @pytest.mark.unit
+def test_validation_template_limits_explicit_sphinx_options_to_check() -> None:
+    guide = _normalized_text(DOCS_DIR / "guide.rst")
+    workflow = _normalized_text(DOCS_DIR / "man" / "check_rst-workflow.rst")
+
+    assert (
+        "use the same owned-file --git-scope allowlist on all three commands. "
+        "fix --fast takes no Sphinx options. Put explicit --sphinx-src and --build-dir only on the two check commands."
+    ) in guide
+    assert "allowlist to all three stages. ``fix --fast`` takes no Sphinx options." in workflow
+
+
+@pytest.mark.unit
 def test_guide_defines_the_title_placeholder_as_check_rst_terminology() -> None:
     """CR-47: "placeholder" is check_rst's authoring convention, never a term of
     reStructuredText, Docutils or Sphinx.  Its first normative definition says
