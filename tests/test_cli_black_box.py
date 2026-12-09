@@ -15,6 +15,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
+from _support import _git
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_ROOT = PROJECT_ROOT / "tests" / "fixtures" / "combined_sphinx"
@@ -843,6 +844,95 @@ def test_black_box_bare_check_staged_file_before_first_commit(tmp_path: Path) ->
     assert result.stderr == ""
     assert "1 file(s) checked, 0 error(s)" in result.stdout
     assert "Traceback" not in result.stdout
+
+
+@pytest.fixture
+def nested_git_change(tmp_git_repo: Path) -> Path:
+    path = tmp_git_repo / "sub/a.rst"
+    path.parent.mkdir()
+    path.write_bytes(b"#####\nTop\n#####\n\nOriginal.\n")
+    _git(tmp_git_repo, "add", "sub/a.rst")
+    _git(tmp_git_repo, "commit", "-m", "baseline")
+    path.write_bytes(b"#####\nTop\n#####\n\nEdited.  \n")
+    return path
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("nested", [False, True], ids=["root", "nested"])
+@pytest.mark.parametrize("command", [("check",), ("fix",), ("fix", "--fast"), ("diff",)])
+def test_bare_text_paths_use_worktree_coordinates(
+    nested_git_change: Path, nested: bool, command: tuple[str, ...]
+) -> None:
+    path = nested_git_change
+    worktree = path.parent.parent
+    result = _run_cli(path.parent if nested else worktree, "--no-config", *command)
+
+    assert result.returncode == (0 if command[0] == "fix" else 1)
+    if command[0] == "fix":
+        assert path.read_bytes() == b"#####\nTop\n#####\n\nEdited.\n"
+    if command == ("fix", "--fast"):
+        expected = "sub/a.rst: fixed — 1 trailing whitespace line"
+    elif command == ("fix",):
+        expected = "✓ sub/a.rst: hygiene fix applied (line endings / BOM / trailing whitespace)"
+    else:
+        expected = "✓ sub/a.rst: directives OK"
+        assert re.search(r"^sub/a\.rst:5: ERROR: trailing whitespace", result.stdout, re.M)
+    assert expected in result.stdout.splitlines()
+    if command == ("diff",):
+        assert f"--- {path}\n+++ {path}\n" in result.stdout
+
+
+@pytest.mark.integration
+def test_bare_nested_write_json_and_patch_keep_physical_path(nested_git_change: Path) -> None:
+    path = nested_git_change
+    report = _run_cli(path.parent, "--no-config", "check", "--format=json")
+    preview = _run_cli(path.parent, "--no-config", "diff", "--fast")
+    written = _run_cli(path.parent, "--no-config", "fix", "--fast")
+
+    assert report.returncode == preview.returncode == 1
+    assert json.loads(report.stdout)["files"][0]["path"] == str(path)
+    assert preview.stdout == (
+        f"--- {path}\n+++ {path}\n@@ -2,4 +2,4 @@\n Top\n #####\n \n-Edited.  \n+Edited.\n"
+        "check_rst: 1 file(s) checked, 0 error(s), 1 file(s) would change\n"
+    )
+    assert written.returncode == 0
+    assert path.read_bytes() == b"#####\nTop\n#####\n\nEdited.\n"
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("scope", [(), ("--git-scope",)], ids=["explicit", "git-scope"])
+def test_nested_explicit_selection_spells_the_operand(nested_git_change: Path, scope: tuple[str, ...]) -> None:
+    result = _run_cli(nested_git_change.parent, "--no-config", "check", *scope, "a.rst")
+
+    assert result.returncode == 1
+    assert re.search(r"^a\.rst:5: ERROR: trailing whitespace", result.stdout, re.M)
+    assert "✓ a.rst: directives OK" in result.stdout.splitlines()
+
+
+@pytest.mark.integration
+def test_bare_relative_text_preserves_filename_bytes(nested_git_change: Path) -> None:
+    path = nested_git_change.with_name(os.fsdecode(b"raw_\xff.rst"))
+    nested_git_change.rename(path)
+    result = _run_cli(path.parent, "--no-config", "check", env_overrides={"PYTHONIOENCODING": "utf-8:strict"})
+
+    assert result.returncode == 1
+    assert re.search(rb"^sub/raw_\xff\.rst:5: ERROR: trailing whitespace", os.fsencode(result.stdout), re.M)
+
+
+@pytest.mark.integration
+def test_bare_sphinx_diagnostic_uses_worktree_path_in_text(nested_git_change: Path) -> None:
+    path = nested_git_change
+    path.write_text("#####\nTop\n#####\n\nSee :doc:`missing`.\n", encoding="utf-8")
+    (path.parent / "conf.py").write_text("project = 'Example'\nroot_doc = 'a'\n", encoding="utf-8")
+    options = ("--no-config", "--sphinx-src", ".", "--build-dir", str(path.parent.parent / "_build"), "check")
+    text = _run_cli(path.parent, *options)
+    report = _run_cli(path.parent, *options, "--format=json")
+
+    assert text.returncode == report.returncode == 0
+    record = json.loads(report.stdout)
+    assert record["files"][0]["path"] == str(path)
+    assert record["sphinx_findings"][0]["text"].startswith("a.rst: unknown document:")
+    assert "sphinx:5: WARNING: sub/a.rst: unknown document: 'missing' [ref.doc]" in text.stdout.splitlines()
 
 
 @pytest.mark.integration

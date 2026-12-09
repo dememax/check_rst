@@ -496,7 +496,8 @@ def test_bare_untracked_source_read_error_is_attributed_to_the_file(
     assert code == 1
     diagnostics = [line for line in output.splitlines() if "cannot read input" in line]
     assert len(diagnostics) == 1
-    assert diagnostics[0].startswith(f"check_rst: {blocked}:")
+    assert diagnostics[0].startswith(f"check_rst: {blocked.name}:")
+    assert str(blocked) not in diagnostics[0]
     assert "git diff failed" not in output
     if command[0] == "fix":
         assert readable.read_bytes() == before

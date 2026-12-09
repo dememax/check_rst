@@ -196,7 +196,7 @@ def test_skip_fixable_reports_outside_changed_lines(tmp_git_repo: Path, selectio
         "git-scope": ("--git-scope", path.name),
         "quiet": ("--quiet",),
     }[selection]
-    shown_path = path.name if selection == "git-scope" else str(path)
+    shown_path = path.name
 
     result = _run_cli(
         tmp_git_repo, "--no-config", "check", "--skip-fixable", *options, env_overrides={"PYTHONIOENCODING": "utf-8"}
@@ -247,8 +247,8 @@ def test_skip_fixable_counts_distinct_outside_findings_at_one_anchor(tmp_git_rep
     result = _run_cli(tmp_git_repo, "--no-config", "check", "--skip-fixable", "--no-adornments")
 
     assert result.returncode == 0
-    assert f"↷ {path}: 2 auto-fixable finding(s) suppressed" in result.stdout
-    assert f"↷ {path}: 2 {_OUTSIDE_ADVICE}" in result.stdout
+    assert f"↷ {path.name}: 2 auto-fixable finding(s) suppressed" in result.stdout
+    assert f"↷ {path.name}: 2 {_OUTSIDE_ADVICE}" in result.stdout
 
 
 @pytest.mark.integration

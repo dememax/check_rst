@@ -338,13 +338,15 @@ def test_explicit_config_bare_run_discovers_git_changes_from_config_root(
 ) -> None:
     """With no positional files, --config also defines where bare Git
     discovery and diff scoping run; invocation cwd must be irrelevant."""
-    document = tmp_git_repo / "changed.rst"
+    folder = tmp_git_repo / "settings"
+    folder.mkdir()
+    document = folder / "changed.rst"
     # The committed error must stay out of scope when only the appended line
     # changes; this proves diff queries use the config-selected repository.
     document.write_text(_BAD_BLOCK, encoding="utf-8")
-    config = tmp_git_repo / ".check_rst.toml"
+    config = folder / ".check_rst.toml"
     config.write_text('build-dir = "_build"\n', encoding="utf-8")
-    _git(tmp_git_repo, "add", "changed.rst", ".check_rst.toml")
+    _git(tmp_git_repo, "add", "settings")
     _git(tmp_git_repo, "commit", "-m", "base")
     document.write_text(_BAD_BLOCK + "\nChanged.\n", encoding="utf-8")
     foreign = tmp_path / "foreign"
@@ -360,6 +362,7 @@ def test_explicit_config_bare_run_discovers_git_changes_from_config_root(
     out = capsys.readouterr().out
     assert "1 file(s) checked" in out
     assert "no changed .rst files" not in out
+    assert "✓ settings/changed.rst: directives OK" in out.splitlines()
 
 
 @pytest.mark.integration
