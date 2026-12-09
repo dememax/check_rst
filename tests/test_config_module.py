@@ -327,6 +327,102 @@ def test_explicit_config_from_foreign_cwd_resolves_relative_values_from_config(
     assert f"config: {config.resolve()}" in out
     assert f"Phase 2: Python Sphinx rules ({project / '_build'})" in out
     assert f"Phase 3: Sphinx build integrity ({project / '_build'})" in out
+    expected = (
+        f"Sphinx settings: config={config} (CLI), sphinx-src={docs} (configuration), "
+        f"build-dir={project / '_build'} (configuration)"
+    )
+    lines = out.splitlines()
+    runtime = next(i for i, line in enumerate(lines) if line.startswith("runtime: "))
+    assert lines[runtime - 1] == expected
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("verbosity", [(), ("--verbose",)], ids=["default", "verbose"])
+@pytest.mark.parametrize(
+    ("options", "source", "cache", "has_config", "settings"),
+    [
+        pytest.param(
+            (),
+            "docs",
+            "configured-build",
+            True,
+            "config=.check_rst.toml (discovery), sphinx-src=docs (configuration), build-dir=configured-build (configuration)",
+            id="configured",
+        ),
+        pytest.param(
+            ("--config", ".check_rst.toml", "--sphinx-src", "alternate", "--build-dir", "cli-build"),
+            "alternate",
+            "cli-build",
+            True,
+            "config=.check_rst.toml (CLI), sphinx-src=alternate (CLI), build-dir=cli-build (CLI)",
+            id="override",
+        ),
+        pytest.param(
+            ("--sphinx-src", "alternate"),
+            "alternate",
+            "configured-build",
+            True,
+            "config=.check_rst.toml (discovery), sphinx-src=alternate (CLI), build-dir=configured-build (configuration)",
+            id="source-override",
+        ),
+        pytest.param(
+            ("--build-dir", "cli-build"),
+            "docs",
+            "cli-build",
+            True,
+            "config=.check_rst.toml (discovery), sphinx-src=docs (configuration), build-dir=cli-build (CLI)",
+            id="build-override",
+        ),
+        pytest.param(
+            ("--no-config", "--sphinx-src", "."),
+            ".",
+            None,
+            True,
+            "config=disabled (CLI), sphinx-src=. (CLI), build-dir=temporary directory (default, removed after the run)",
+            id="disabled",
+        ),
+        pytest.param(
+            ("--sphinx-src", "docs"),
+            "docs",
+            None,
+            False,
+            "config=none (default), sphinx-src=docs (CLI), build-dir=temporary directory (default, removed after the run)",
+            id="absent",
+        ),
+    ],
+)
+def test_verified_check_reports_sphinx_setting_origins(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    options: tuple[str, ...],
+    source: str,
+    cache: str | None,
+    has_config: bool,
+    settings: str,
+    verbosity: tuple[str, ...],
+) -> None:
+    directory = tmp_path / source
+    directory.mkdir(exist_ok=True)
+    (directory / "conf.py").write_text('project = "test"\n', encoding="utf-8")
+    (directory / "index.rst").write_text(_GOOD_BLOCK, encoding="utf-8")
+    if has_config:
+        (tmp_path / ".check_rst.toml").write_text(
+            'sphinx-src = "docs"\nbuild-dir = "configured-build"\n', encoding="utf-8"
+        )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", ["check_rst", *options, "check", *verbosity, str(directory / "index.rst")])
+
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+
+    assert exc.value.code == 0
+    assert {lock.parent.name for lock in tmp_path.glob("*/.check_rst.lock")} == ({cache} if cache else set())
+    lines = capsys.readouterr().out.splitlines()
+    runtime = next(i for i, line in enumerate(lines) if line.startswith("runtime: "))
+    expected = f"Sphinx settings: {settings}"
+    assert [line for line in lines if line.startswith("Sphinx settings: ")] == [expected]
+    assert lines[runtime - 1] == expected
 
 
 @pytest.mark.integration

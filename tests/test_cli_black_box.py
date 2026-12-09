@@ -363,6 +363,94 @@ def test_json_report_survives_third_party_stdout(tmp_path: Path) -> None:
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    ("project_options", "report_options", "has_config", "settings"),
+    [
+        pytest.param(
+            (),
+            (),
+            True,
+            {
+                "config": (".check_rst.toml", "discovery"),
+                "source": ("docs", "configuration"),
+                "build_dir": ("configured-build", "configuration"),
+            },
+            id="configured",
+        ),
+        pytest.param(
+            ("--config", ".check_rst.toml", "--sphinx-src", "docs", "--build-dir", "cli-build"),
+            ("--quiet",),
+            True,
+            {
+                "config": (".check_rst.toml", "cli"),
+                "source": ("docs", "cli"),
+                "build_dir": ("cli-build", "cli"),
+            },
+            id="override-quiet",
+        ),
+        pytest.param(
+            ("--no-config", "--sphinx-src", "docs"),
+            ("--verbose",),
+            True,
+            {"config": (None, "cli"), "source": ("docs", "cli"), "build_dir": (None, "default")},
+            id="disabled-verbose",
+        ),
+        pytest.param(
+            ("--sphinx-src", "docs"),
+            (),
+            False,
+            {"config": (None, "default"), "source": ("docs", "cli"), "build_dir": (None, "default")},
+            id="absent",
+        ),
+        pytest.param(("--no-config",), (), True, None, id="heuristic"),
+    ],
+)
+def test_verified_json_reports_effective_sphinx_settings_once(
+    tmp_path: Path,
+    project_options: tuple[str, ...],
+    report_options: tuple[str, ...],
+    has_config: bool,
+    settings: dict[str, tuple[str | None, str]] | None,
+) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "conf.py").write_text('project = "test"\n', encoding="utf-8")
+    (docs / "index.rst").write_text("#######\nIndex\n#######\n\nBody.\n", encoding="utf-8")
+    if has_config:
+        (tmp_path / ".check_rst.toml").write_text(
+            'sphinx-src = "docs"\nbuild-dir = "configured-build"\n', encoding="utf-8"
+        )
+    temporary = tmp_path / "temporary"
+    temporary.mkdir()
+    result = _run_cli(
+        tmp_path,
+        *project_options,
+        "check",
+        "--format=json",
+        *report_options,
+        "docs/index.rst",
+        env_overrides={"TMPDIR": str(temporary)},
+    )
+
+    assert (result.returncode, result.stderr) == (0, ""), result.stdout
+    data = json.loads(result.stdout)
+    assert data["schema_version"] == 1
+    assert data["runtime"]["check_rst"]["contract_version"] == 2
+    assert data["files"][0]["path"] == "docs/index.rst"
+    assert not list(temporary.iterdir())
+    if settings is None:
+        assert data["mode"] == "heuristic"
+        assert "sphinx_settings" not in data
+        assert not (tmp_path / "configured-build").exists()
+    else:
+        assert data["mode"] == "verified"
+        assert data.get("sphinx_settings") == {
+            key: {"path": str(tmp_path / path) if path is not None else None, "origin": origin}
+            for key, (path, origin) in settings.items()
+        }
+
+
+@pytest.mark.integration
 def test_c_locale_text_output_escapes_unencodable_unicode_without_crashing(tmp_path: Path) -> None:
     """An uncoerced ASCII console needs display fallback for ordinary Unicode text."""
     document = tmp_path / "document.rst"
@@ -630,6 +718,57 @@ def test_preview_patch_matches_write(tmp_path: Path, mode: str, original: bytes,
     applied = subprocess.run(["git", "apply", "-p0"], cwd=copy, input=patch, capture_output=True, check=False)
     assert applied.returncode == 0, applied.stderr
     assert target.read_bytes() == written
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("verbosity", [(), ("--verbose",)], ids=["default", "verbose"])
+def test_verified_full_diff_and_fix_report_sphinx_settings_before_results(
+    tmp_path: Path, verbosity: tuple[str, ...]
+) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "conf.py").write_text('project = "test"\n', encoding="utf-8")
+    (project / ".check_rst.toml").write_text('sphinx-src = "."\nbuild-dir = "cache"\n', encoding="utf-8")
+    index = project / "index.rst"
+    original = b"#######\nIndex\n#######\n\nBody.  \n"
+    index.write_bytes(original)
+    patch = b"--- index.rst\n+++ index.rst\n@@ -2,4 +2,4 @@\n Index\n #######\n \n-Body.  \n+Body.\n"
+    regular_diff = _run_cli(project, "diff", *verbosity, "index.rst")
+    quiet_diff = _run_cli(project, "diff", "--quiet", "index.rst")
+    quiet_check = _run_cli(project, "check", "--quiet", "index.rst")
+    for result in (regular_diff, quiet_diff):
+        assert (result.returncode, result.stderr) == (1, ""), result.stdout
+        assert patch in result.stdout.encode("utf-8")
+    assert (quiet_check.returncode, quiet_check.stderr) == (1, "")
+    assert index.read_bytes() == original
+
+    copy = tmp_path / "copy"
+    copy.mkdir()
+    (copy / "index.rst").write_bytes(original)
+    applied = subprocess.run(["git", "apply", "-p0"], cwd=copy, input=patch, capture_output=True, check=False)
+    assert applied.returncode == 0, applied.stderr
+    expected = (copy / "index.rst").read_bytes()
+
+    regular_fix = _run_cli(project, "fix", *verbosity, "index.rst")
+    assert index.read_bytes() == expected
+    index.write_bytes(original)
+    quiet_fix = _run_cli(project, "fix", "--quiet", "index.rst")
+    assert index.read_bytes() == expected
+    for result in (regular_fix, quiet_fix):
+        assert (result.returncode, result.stderr) == (0, ""), result.stdout
+    for result in (quiet_diff, quiet_fix, quiet_check):
+        assert "Sphinx settings: " not in result.stdout
+
+    header = (
+        "Sphinx settings: config=.check_rst.toml (discovery), sphinx-src=. (configuration), "
+        "build-dir=cache (configuration)"
+    )
+    for result, marker in ((regular_diff, "--- index.rst"), (regular_fix, "✓ index.rst: hygiene fix applied")):
+        lines = result.stdout.splitlines()
+        assert [line for line in lines if line.startswith("Sphinx settings: ")] == [header]
+        runtime = next(i for i, line in enumerate(lines) if line.startswith("runtime: "))
+        assert lines[runtime - 1] == header
+        assert runtime < next(i for i, line in enumerate(lines) if line.startswith(marker))
 
 
 @pytest.mark.integration
