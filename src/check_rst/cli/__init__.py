@@ -1748,7 +1748,7 @@ def _main() -> None:
         config_details = [*config_applied, *config_inactive]
         print(
             f"config: {config_source} — "
-            + (", ".join(config_details) if config_details else "no Sphinx settings applied")
+            + (", ".join(config_details) if config_details else "no option values applied from this file")
         )
 
     # A discovery-only source decides where a "/" include points, so a typo

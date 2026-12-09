@@ -63,6 +63,9 @@ SHARED WORKTREES
 
 Bare commands select every changed and untracked RST file.  In a shared dirty
 worktree, pass the same ``--git-scope FILE...`` allowlist to all three stages.
+``fix --fast`` takes no Sphinx options.  Both ``fix --fast`` and ``diff --fast``
+reject explicit ``--sphinx-src`` and ``--build-dir``.  They use a configured
+``sphinx-src`` only for include discovery.  A configured ``build-dir`` is inactive.
 Do not apply a fixer to edits whose ownership or intended semantics are
 unknown.
 

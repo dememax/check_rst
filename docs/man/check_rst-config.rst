@@ -28,10 +28,12 @@ KEYS
 
 ``sphinx-src = "DIR"``
    Sphinx source directory, resolved relative to the configuration file.
+   For ``fix --fast`` and ``diff --fast``, it is used only for include discovery.
 
 ``build-dir = "DIR"``
    Reusable Sphinx build directory, resolved relative to the configuration
-   file.  It is meaningful only with a Sphinx source.
+   file.  It is meaningful only with a Sphinx source and is inactive in
+   ``fix --fast`` and ``diff --fast``.
 
 ``standalone = ["PATTERN", ...]``
    Files that remain standalone documents although another visible file
@@ -46,6 +48,7 @@ pattern strings.  Unknown keys are errors.  Command-line path options override
 loaded values, while repeatable ``--standalone`` and ``--fragment`` patterns
 add to the configured roles.  A non-quiet run reports the source and which
 values were applied or inactive.
+Both fast commands reject explicit ``--sphinx-src`` and ``--build-dir``.
 
 ************************
 PATTERNS AND FILE SETS

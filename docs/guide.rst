@@ -545,9 +545,10 @@ same Git-diff protection while selecting only your file::
     check_rst check --git-scope path/to/owned.rst
 
 No long options: ``.check_rst.toml`` at the repo root declares
-``sphinx-src`` and ``build-dir``, so the bare commands already run
-verified with Phase 3 — see "Per-repo configuration" below for the
-full contract.
+``sphinx-src`` and ``build-dir``, so both ``check`` commands already run
+verified with Phase 3.  The intervening ``fix --fast`` uses the configured
+Sphinx source for include discovery only.  See "Per-repo configuration"
+below for the full contract.
 
 Step 1 shows only what deterministic mutation cannot settle (see "What the
 tool deliberately leaves to you").  This normally means WARNINGs, but a proven
@@ -2446,7 +2447,8 @@ file should explain the local workflow without becoming a fork of
     Review WARNINGs and non-fixable ERRORs before mutation.  Bare selection is
     Git-scoped; explicit files and --recursive mean whole-file intent.  In a
     shared dirty worktree use the same owned-file --git-scope allowlist on all
-    three commands.
+    three commands.  fix --fast takes no Sphinx options.  Put explicit
+    --sphinx-src and --build-dir only on the two check commands.
 
     For a new heading, write a nine-character check_rst title placeholder (a
     check_rst convention, not RST syntax) in the style of its sibling titles,
