@@ -255,14 +255,14 @@ class FixCounts:
         """Return stable, human-readable non-zero categories."""
         categories = (
             ("BOM", self.bom),
-            ("CRLF line endings", self.crlf),
-            ("lone CR line endings", self.lone_cr),
-            ("exotic line separators", self.line_separators),
-            ("control whitespace", self.control_whitespace),
-            ("trailing whitespace lines", self.trailing_whitespace),
-            ("structural lines", self.structural_lines),
+            ("CRLF line ending", self.crlf),
+            ("lone CR line ending", self.lone_cr),
+            ("exotic line separator", self.line_separators),
+            ("control whitespace character", self.control_whitespace),
+            ("trailing whitespace line", self.trailing_whitespace),
+            ("structural line", self.structural_lines),
         )
-        return ", ".join(f"{label} {count}" for label, count in categories if count)
+        return ", ".join(f"{count} {_plural(count, noun)}" for noun, count in categories if count)
 
 
 @dataclasses.dataclass(frozen=True, slots=True)

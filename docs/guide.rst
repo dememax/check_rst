@@ -970,8 +970,8 @@ and Sphinx validation::
 
 Before writing, the default output states whether adornment geometry is
 Git-diff-scoped or whole-file.  Each changed file then receives a structured
-count such as ``BOM 1, CRLF line endings 42, trailing whitespace lines 3,
-structural lines 2``; the final status line is always last.  ``--verbose``
+count such as ``1 BOM, 42 CRLF line endings, 3 trailing whitespace lines,
+2 structural lines``.  The final status line is always last.  ``--verbose``
 additionally names mechanically clean files, while ``--quiet`` reduces a
 successful run to the status footer, plus the unselected-includer hint when
 that footer needs qualification.  ``--no-adornments`` deliberately leaves a
