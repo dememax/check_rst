@@ -760,13 +760,27 @@ def _run_phase1(
             print(f"✓ {pstr}: directives OK")
         _report_retained(args, path, retained_v, project_root)
 
-        if args.skip_fixable and state.suppressed_fixable[path] and not args.quiet:
-            print(f"↷ {pstr}: {state.suppressed_fixable[path]} auto-fixable finding(s) suppressed")
-            if args.verbose:
-                details = ", ".join(
-                    f"{finding.code.value}@{finding.lineno}" for finding in state.suppressed_fixable_details[path]
+        if args.skip_fixable and state.suppressed_fixable[path]:
+            if not args.quiet:
+                print(f"↷ {pstr}: {state.suppressed_fixable[path]} auto-fixable finding(s) suppressed")
+                if args.verbose:
+                    details = ", ".join(
+                        f"{finding.code.value}@{finding.lineno}" for finding in state.suppressed_fixable_details[path]
+                    )
+                    print(f"  suppressed: {details}")
+            if not file_whole and not args.json:
+                # The Git selection preflight cached these ranges. None keeps
+                # all anchors in scope, as for an untracked file.
+                ranges = document.ranges
+                outside = sum(
+                    not _in_scope(ranges, finding.lineno, finding.lineno)
+                    for finding in state.suppressed_fixable_details[path]
                 )
-                print(f"  suppressed: {details}")
+                if outside:
+                    print(
+                        f"↷ {pstr}: {outside} suppressed fixable finding(s) outside the changed lines. "
+                        "Run diff --fast to preview fix --fast."
+                    )
 
         # Footer statistics, from the same normalized read Phase 0 defines —
         # in fix mode this is the file's final, post-fix state.  Empty

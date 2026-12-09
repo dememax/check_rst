@@ -54,6 +54,11 @@ IMPORTANT OPTIONS
    non-fixable ERRORs.  This is the recommended first pass before mutation.
    The summary reports how many auto-fixable findings were suppressed;
    ``--verbose`` also names their rule codes and lines.
+   For tracked files in Git scope, a separate text advisory counts any
+   suppressed findings anchored outside the changed lines, even with
+   ``--quiet``.  A hierarchy remap can rewrite headings throughout a selected
+   document.  Use ``check_rst diff --fast`` with the same selection to preview
+   the edits.
 
 ``--no-warnings``
    Hide WARNING findings while continuing to count and report ERRORs.  The

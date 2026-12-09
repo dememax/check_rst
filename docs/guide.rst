@@ -553,12 +553,18 @@ Step 1 shows only what deterministic mutation cannot settle (see "What the
 tool deliberately leaves to you").  This normally means WARNINGs, but a proven
 invalid structure that needs an author's decision — such as two effective page
 titles — is a non-fixable ERROR and returns status 1.  The pass reports how many
-auto-fixable findings were suppressed per file.  It hides a Sphinx title
-diagnostic only when that diagnostic provably restates one of them: docutils
-reproduces it on the same title, and it disappears once the exact fix
-``fix --fast`` would write is simulated.  A level skip that survives the fix,
-any diagnostic that cannot be proven a restatement, and unrelated Sphinx
-warnings remain visible and keep their effect on the exit status.
+auto-fixable findings were suppressed per file.  For a tracked Git selection,
+it also counts those findings whose anchors fall outside the changed lines.
+Use ``check_rst diff --fast`` with the same selection to preview the edits
+before Step 2.
+
+Step 1 hides a Sphinx title diagnostic only when it provably restates a
+suppressed finding: docutils reproduces it on the same title, and it disappears
+once the exact fix ``fix --fast`` would write is simulated.  A level skip that
+survives the fix, any diagnostic that cannot be proven a restatement, and
+unrelated Sphinx warnings remain visible and keep their effect on the exit
+status.
+
 Step 2 plans the complete selected set, applies every deterministic fix, and
 stops without parsing or building.  Step 3 is the single full validation run
 and verifies convergence — a clean pass is a machine-checked guarantee, not an
@@ -872,6 +878,13 @@ character and overline presence have no per-hunk meaning.  A heading rewritten
 by that remap receives one complete canonical block in the same plan, including
 its length and overline form; headings whose style is not remapped remain
 outside the hunk-local geometry pass.
+
+For tracked files in bare mode or ``--git-scope``, ``check --skip-fixable``
+prints an advisory if any suppressed fixable findings are anchored outside
+the changed lines.  Several findings can share an anchor, and one finding
+can lead to several physical edits.  The advisory appears in text output even
+with ``--quiet``.  Untracked files and explicit whole-file inputs have no
+changed-line comparison.
 
 Hunks are root-file coordinates, so they never select an included fragment's
 lines directly.  A scoped semantic finding from included content — a
