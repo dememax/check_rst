@@ -23,6 +23,7 @@ import pytest
 from _support import _git
 
 from check_rst import cli
+from check_rst.cli import _helpers
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -142,6 +143,55 @@ def test_changed_or_deleted_construct_leaves_a_stale_entry(
     assert json.loads(json_out)["stale_retentions"] == [
         {"entry": 1, "path": "doc.rst", "code": "pseudo-heading.bold-opener"},
         {"entry": 2, "path": "doc.rst", "code": "pseudo-heading.bold-opener"},
+    ]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "options",
+    [
+        pytest.param((), id="default"),
+        pytest.param(("--quiet",), id="quiet"),
+        pytest.param(("--verbose",), id="verbose"),
+    ],
+)
+def test_bare_nested_check_keeps_sidecar_coordinates(
+    rst_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    options: tuple[str, ...],
+) -> None:
+    project = rst_repo / "sub"
+    project.mkdir()
+    (project / ".check_rst.toml").write_text("", encoding="utf-8")
+    (project / "index.rst").write_text("######\nMain\n######\n\n.. include:: part.rst\n", encoding="utf-8")
+    part = project / "part.rst"
+    part.write_text("A baseline paragraph.\n", encoding="utf-8")
+    opener = "**Register item.** kept on purpose."
+    rule = "pseudo-heading.bold-opener"
+    _sidecar(
+        project,
+        _entry("part.rst", rule, opener, "One reviewed item."),
+        _entry("part.rst", rule, "**Removed opener.** gone.", "Gone."),
+    )
+    _git(rst_repo, "add", "sub")
+    _git(rst_repo, "commit", "-m", "baseline")
+    part.write_text(f"{opener}\n", encoding="utf-8")
+    monkeypatch.chdir(project)
+    monkeypatch.setattr(_helpers, "PROJECT_ROOT", project)
+
+    code, out = _run(monkeypatch, capsys, "check", *options)
+
+    assert code == 0
+    assert "0 error(s), 1 warning(s), 1 retained WARNING(s)" in out
+    lines = out.splitlines()
+    assert ("↷ sub/part.rst: 1 retained WARNING(s)" in lines) == ("--quiet" not in options)
+    reasons = [line for line in lines if line.startswith("  retained ")]
+    assert reasons == ([f"  retained part.rst:1 [{rule}]: One reviewed item."] if "--verbose" in options else [])
+    stale = [line for line in lines if line.startswith(".check_rst-retained.toml: WARNING: ")]
+    assert stale == [
+        f".check_rst-retained.toml: WARNING: retain entry 2 (part.rst, {rule}) "
+        "matches no current WARNING — update or remove it"
     ]
 
 
