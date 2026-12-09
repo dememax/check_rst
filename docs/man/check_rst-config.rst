@@ -50,6 +50,12 @@ add to the configured roles.  A non-quiet run reports the source and which
 values were applied or inactive.
 Both fast commands reject explicit ``--sphinx-src`` and ``--build-dir``.
 
+Full verified ``check``, ``fix`` and ``diff`` show the effective configuration
+file, Sphinx source and build directory with their origins in the
+``Sphinx settings:`` line.  Paths under the working directory are relative to
+it, and other paths are absolute.  ``--quiet`` suppresses this line.
+Normal verified JSON checks use absolute paths in ``sphinx_settings``.
+
 ************************
 PATTERNS AND FILE SETS
 ************************

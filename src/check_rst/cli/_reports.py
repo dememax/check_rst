@@ -16,7 +16,7 @@ import re
 import shutil
 import sys
 import tempfile
-from typing import TYPE_CHECKING, Any, NoReturn, cast
+from typing import TYPE_CHECKING, Any, Literal, NoReturn, TypedDict, cast
 
 import docutils.nodes
 import pygit2
@@ -174,6 +174,45 @@ def _format_runtime(metadata: dict[str, Any]) -> str:
     if metadata["snowballstemmer"] is not None:
         parts.append(f"snowballstemmer {metadata['snowballstemmer']['version'] or 'unavailable'}")
     return "runtime: " + ", ".join(parts)
+
+
+class _SphinxSetting(TypedDict):
+    path: str | None
+    origin: Literal["cli", "configuration", "discovery", "default"]
+
+
+class _SphinxSettings(TypedDict):
+    """Effective Sphinx settings with absolute paths for JSON."""
+
+    config: _SphinxSetting
+    source: _SphinxSetting
+    build_dir: _SphinxSetting
+
+
+def _format_sphinx_settings(settings: _SphinxSettings) -> str:
+    """Render the effective paths in working-directory coordinates."""
+    cwd = pathlib.Path.cwd()
+
+    def path_with_origin(setting: _SphinxSetting) -> str:
+        assert setting["path"] is not None
+        path = pathlib.Path(setting["path"])
+        shown = path.relative_to(cwd) if path.is_relative_to(cwd) else path
+        origin = "CLI" if setting["origin"] == "cli" else setting["origin"]
+        return f"{shown} ({origin})"
+
+    config = settings["config"]
+    if config["path"] is not None:
+        config_text = path_with_origin(config)
+    else:
+        config_text = "disabled (CLI)" if config["origin"] == "cli" else "none (default)"
+    build = settings["build_dir"]
+    build_text = (
+        "temporary directory (default, removed after the run)" if build["path"] is None else path_with_origin(build)
+    )
+    return (
+        f"Sphinx settings: config={config_text}, "
+        f"sphinx-src={path_with_origin(settings['source'])}, build-dir={build_text}"
+    )
 
 
 _WORD_TOKEN_RE = re.compile(r"\w+")

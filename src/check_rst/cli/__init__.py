@@ -64,6 +64,7 @@ from ._sphinx import (
 )
 
 if TYPE_CHECKING:
+    from ._reports import _SphinxSettings
     from ._types import FixPlan, FixResult, ListTableIssue
 
 
@@ -1628,6 +1629,7 @@ def _main() -> None:
     parser = _build_cli_parser()
     args = parser.parse_args()
     _backfill_post_parse(args)
+    explicit_sphinx_src = args.sphinx_src is not None
     explicit_build_dir = args.build_dir is not None
     _hints_shown.clear()  # once per RUN, not carried over between main() calls
     _validate_config_flags(args)
@@ -1801,6 +1803,25 @@ def _main() -> None:
             print(f"check_rst: --build-dir {args.build_dir}: {existing} is not a directory")
             sys.exit(1)
 
+    sphinx_settings: _SphinxSettings | None = None
+    if args.sphinx_src is not None and args.command in {"check", "fix", "diff"}:
+        # Report the resolved options without changing the paths used for the build.
+        config_from_cli = args.config is not None or args.no_config
+        sphinx_settings = {
+            "config": {
+                "path": str(loaded_config.root / config_source) if config_source else None,
+                "origin": "cli" if config_from_cli else "discovery" if config_source else "default",
+            },
+            "source": {
+                "path": os.path.abspath(args.sphinx_src),
+                "origin": "cli" if explicit_sphinx_src else "configuration",
+            },
+            "build_dir": {
+                "path": os.path.abspath(args.build_dir) if args.build_dir is not None else None,
+                "origin": "cli" if explicit_build_dir else "configuration" if args.build_dir is not None else "default",
+            },
+        }
+
     if args.command == "refs":
         _run_refs(args, runtime_metadata)
     if args.command == "targets":
@@ -1935,6 +1956,7 @@ def _main() -> None:
             # config, and skipped by --no-config like the config itself.
             None if args.no_config else load_retained(loaded_config.root),
             report_paths=report_paths,
+            sphinx_settings=sphinx_settings,
         )
 
 

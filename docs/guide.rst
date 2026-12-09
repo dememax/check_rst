@@ -2621,16 +2621,25 @@ not the config directory.
 Applied values are echoed
 ===========================
 
-Every non-quiet run starts with a line such as ``config: .check_rst.toml —
-sphinx-src=docs, build-dir=/tmp/check-rst-sphinx-build`` for automatic
-discovery (this repository's own echo), or the selected config's absolute path
-for ``--config``.  The ``--format=json`` model carries
-the same ``config`` object saying which file supplied which values.
+When a configuration file is loaded, a non-quiet run starts with a line such
+as ``config: .check_rst.toml — sphinx-src=docs, build-dir=/tmp/check-rst-sphinx-build``
+for automatic discovery (this repository's own echo), or the selected config's
+absolute path for ``--config``.  The ``--format=json`` model carries the same
+``config`` object saying which file supplied which values.
 Its ``roles`` member records every declaration, its source and its matches.
-You always know why a run is in verified mode.  It also carries a schema
-version and structured runtime metadata; normal verified output prints the
-corresponding concise ``runtime: check_rst …, Python …, Sphinx …, docutils …,
-pygit2 …/libgit2 …`` line.
+
+Full verified ``check``, ``fix`` and ``diff`` print a ``Sphinx settings:`` line
+before the ``runtime:`` line.  It shows the effective configuration file,
+Sphinx source and build directory, with the origin of each.  Paths beneath
+the working directory are shown relative to it, and other paths are
+absolute.  A temporary build is described as the default policy.
+``--quiet`` suppresses the text line.  Normal verified ``check --format=json``
+reports carry the same settings in the ``sphinx_settings`` member with
+absolute paths and the default build represented by a null path.
+
+The JSON model also carries a schema version and structured runtime metadata.
+Normal verified output prints the corresponding concise
+``runtime: check_rst …, Python …, Sphinx …, docutils …, pygit2 …/libgit2 …`` line.
 When prose-word sampling is requested, snowballstemmer's version joins the
 runtime record because it affects grouping and typo candidates.
 

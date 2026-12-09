@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from ._contexts import ContextStage
+    from ._reports import _SphinxSettings
 
 
 from . import _contexts, _reports, _sphinx, _timing
@@ -56,7 +57,7 @@ from ._output import (
     _print_unjudged_includer_status,
     _report_kind,
 )
-from ._reports import _docname_id, _format_runtime, _json_file_model
+from ._reports import _docname_id, _format_runtime, _format_sphinx_settings, _json_file_model
 from ._retained import RETAINED_FILE, RetainedSet, Retention, annotate_retention
 from ._sphinx import (
     _attach_did_you_mean,
@@ -1341,6 +1342,8 @@ def _emit_json_result(
     config_applied: list[str],
     config_inactive: list[str],
     state: _PipelineState,
+    *,
+    sphinx_settings: _SphinxSettings | None,
 ) -> NoReturn:
     """Emit the complete JSON contract and exit with the accumulated status."""
     # JSON (check --format=json): the whole model as one JSON object on stdout — nothing else
@@ -1389,6 +1392,8 @@ def _emit_json_result(
             "bytes": state.total_bytes,
         },
     }
+    if sphinx_settings is not None:
+        data["sphinx_settings"] = sphinx_settings
     if state.sphinx_findings_json is not None:
         data["sphinx_findings"] = state.sphinx_findings_json
     data["stale_retentions"] = [
@@ -1589,6 +1594,7 @@ def _run_check_pipeline(
     retained: RetainedSet | None = None,
     *,
     report_paths: ReportPaths,
+    sphinx_settings: _SphinxSettings | None,
 ) -> NoReturn:
     """The check/fix/diff Phase 1-3 pipeline shared by all three verbs
     (they're one algorithm parameterized by args.fix/args.diff/args.json/
@@ -1606,6 +1612,8 @@ def _run_check_pipeline(
     through to the final summary line's sys.exit.
     """
     if not args.quiet:
+        if sphinx_settings is not None:
+            print(_format_sphinx_settings(sphinx_settings))
         print(_format_runtime(runtime_metadata))
     if args.diff:
         # Emit before any patch, which can end with an unterminated hunk line.
@@ -1632,5 +1640,6 @@ def _run_check_pipeline(
             config_applied,
             config_inactive,
             state,
+            sphinx_settings=sphinx_settings,
         )
     _emit_text_summary(args, word_samples, suppress_findings, state)

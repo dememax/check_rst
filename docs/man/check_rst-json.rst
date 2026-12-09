@@ -52,6 +52,17 @@ null.  When role declarations apply, ``config.roles`` has ``standalone`` and
 ``fragments`` arrays.  Each record names its ``pattern``, its configuration
 file or command-line ``source``, and every lexical path in ``matches``;
 command-line roles without a configuration use a null config ``source``.
+
+``sphinx_settings`` records effective options on normal verified
+``check --format=json`` reports.  It has ``config``, ``source`` and ``build_dir``
+members, each with a ``path`` and an ``origin``.  Concrete paths are absolute.
+The config origin is ``discovery`` for an automatically selected file or
+``cli`` for ``--config``.  A null config path has origin ``cli`` for
+``--no-config`` or ``default`` when no file was found.  The source and a
+persistent build directory have origin ``cli`` or ``configuration``.  A
+temporary build directory has a null path and origin ``default``.
+Heuristic, empty-selection and command failure documents omit this member.
+
 ``files`` contains per-document models, ``summary`` contains aggregate
 counts, and verified reports may include ``sphinx_findings``.  Each finding
 records its ``<domain>.<condition>`` rule ``code`` and ``location_exact``;
