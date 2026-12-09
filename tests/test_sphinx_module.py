@@ -2511,6 +2511,216 @@ def test_bare_filenames_skips_when_too_many_candidates_share_basename(
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    ("mention", "dotted_document", "targets"),
+    [
+        ("my.index.rst", False, []),
+        ("my.index.rst", True, ["my.index"]),
+        ("index.rst.bak", False, []),
+        ("index.rst/backup", False, []),
+        ("https://example.test/index.rst", False, []),
+        (r"C:\index.rst", False, []),
+    ],
+)
+def test_bare_filenames_match_whole_rst_tokens(
+    tmp_path: Path, mention: str, dotted_document: bool, targets: list[str]
+) -> None:
+    files = {"reader": f"Reader\n======\n\nSee ``{mention}``.\n", "index": "Index\n=====\n"}
+    if dotted_document:
+        files["my.index"] = "Dotted\n======\n"
+    env = _build_multi_file_env(tmp_path, files)
+
+    findings = _sphinx.check_bare_filenames(env, "reader", _document.Document(tmp_path / "reader.rst"))
+
+    assert [finding.text.split(" possible target(s): ")[1] for finding in findings] == [
+        repr(target) for target in targets
+    ]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("alternatives", [0, 1, 5, 6])
+def test_bare_filenames_apply_candidate_limit_after_self_exclusion(tmp_path: Path, alternatives: int) -> None:
+    files = {"pages/topic": "Topic\n=====\n\nRead topic.rst.\n\nRead (topic.rst), too.\n"}
+    for number in reversed(range(alternatives)):
+        files[f"other{number}/topic"] = "Other\n=====\n"
+    env = _build_multi_file_env(tmp_path, files)
+    findings = _sphinx.check_bare_filenames(env, "pages/topic", _document.Document(tmp_path / "pages/topic.rst"))
+    candidates = ", ".join(repr(f"other{number}/topic") for number in range(alternatives))
+
+    assert [(finding.lineno, finding.text.split(" possible target(s): ")[1]) for finding in findings] == (
+        [(4, candidates), (6, candidates)] if 1 <= alternatives <= 5 else []
+    )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "mention",
+    [
+        "other-repo/index.rst",
+        "/elsewhere/index.rst",
+        "{outside}/index.rst",
+        "excluded/index.rst",
+        "links/index.rst",
+        "other/topic.rst",
+        "./reader.rst",
+        "~/examples/index.rst",
+        "sub/topic.rst",
+    ],
+)
+def test_bare_filenames_reject_unproven_qualified_targets(tmp_path: Path, mention: str) -> None:
+    source = tmp_path / "docs"
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (outside / "index.rst").write_text("Outside\n=======\n", encoding="utf-8")
+    (source / "links").mkdir(parents=True)
+    (source / "links/index.rst").symlink_to(outside / "index.rst")
+    (source / "conf.py").write_text(
+        "project = 'test'\nroot_doc = 'pages/reader'\n"
+        "exclude_patterns = ['excluded/**', 'sub/topic.rst']\n"
+        "source_suffix = {'.rst': 'restructuredtext', '.txt': 'restructuredtext'}\n",
+        encoding="utf-8",
+    )
+    spelling = mention.format(outside=outside)
+    for name in (
+        "pages/reader.rst",
+        "other/reader.rst",
+        "index.rst",
+        "excluded/index.rst",
+        "other/topic.rst",
+        "pages/other/topic.rst",
+        "sub/topic.rst",
+        "sub/topic.txt",
+        "~/examples/index.rst",
+    ):
+        path = source / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        body = f"\nSee ``{spelling}``.\n" if name == "pages/reader.rst" else ""
+        path.write_text(f"Title\n=====\n{body}", encoding="utf-8")
+    env, _warnings = _sphinx._build_sphinx_env(source, tmp_path / "build")
+    doc = _document.Document(source / "pages/reader.rst", tmp_path)
+
+    assert "links/index" in env.found_docs
+    assert "excluded/index" not in env.found_docs
+    assert Path(env.doc2path("sub/topic")) == source / "sub/topic.txt"
+    assert _sphinx.check_bare_filenames(env, "pages/reader", doc) == []
+
+
+@pytest.mark.integration
+def test_bare_filenames_file_role_suppresses_documents_and_assets(tmp_path: Path) -> None:
+    (tmp_path / "sample.txt").write_text("sample\n", encoding="utf-8")
+    env = _build_multi_file_env(
+        tmp_path,
+        {
+            "reader": (
+                "Reader\n======\n\n"
+                "Edit :file:`index.rst`, :file:`sub/topic.rst`, "
+                ":file:`~/examples/index.rst` or :file:`sample.txt`.\n\n"
+                "Read index.rst.\n\nRead sub/topic.rst.\n\nRead sample.txt before continuing.\n"
+            ),
+            "index": "Index\n=====\n",
+            "sub/topic": "Topic\n=====\n",
+        },
+    )
+    findings = _sphinx.check_bare_filenames(env, "reader", _document.Document(tmp_path / "reader.rst", tmp_path))
+
+    assert [(finding.lineno, finding.code) for finding in findings] == [
+        (6, "reference.bare-filename"),
+        (8, "reference.bare-filename"),
+        (10, "reference.plain-local-asset"),
+    ]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("base", ["source", "project", "absolute", "include", "same-destination"])
+def test_bare_filenames_resolve_a_qualified_document_exactly(tmp_path: Path, base: str) -> None:
+    source = tmp_path / "docs"
+    (source / "fragments").mkdir(parents=True)
+    root = "reader" if base == "same-destination" else "pages/reader"
+    target = "fragments/topic" if base == "include" else "sub/topic"
+    mention = {
+        "source": "sub/topic.rst",
+        "project": "docs/sub/topic.rst",
+        "absolute": str(source / "sub/topic.rst"),
+        "include": "./topic.rst",
+        "same-destination": "sub/topic.rst",
+    }[base]
+    body = f"See {mention}.\n"
+    if base == "include":
+        (source / "fragments/note.inc").write_text(f"Introduction.\n\n{body}", encoding="utf-8")
+        body = ".. include:: ../fragments/note.inc\n"
+    env = _build_multi_file_env(
+        source,
+        {root: f"Reader\n======\n\n{body}", target: "Topic\n=====\n", "other/topic": "Other\n=====\n"},
+    )
+    findings = _sphinx.check_bare_filenames(env, root, _document.Document(source / f"{root}.rst", tmp_path))
+
+    location = ("docs/fragments/note.inc", 3) if base == "include" else (None, 4)
+    assert [(finding.source, finding.lineno, finding.location_exact) for finding in findings] == [(*location, True)]
+    assert findings[0].text == (
+        f"{mention} mentioned as plain text — did you mean a :doc:/:ref: cross-reference? possible target(s): {target!r}"
+    )
+
+
+@pytest.mark.integration
+def test_cli_qualified_filename_findings_keep_the_verified_contract(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(_helpers, "PROJECT_ROOT", tmp_path)
+    docs = tmp_path / "docs"
+    (docs / "fragments").mkdir(parents=True)
+    (docs / "conf.py").write_text("project = 'test'\nroot_doc = 'reader'\n", encoding="utf-8")
+    (docs / "reader.rst").write_text(
+        "########\nReader\n########\n\n"
+        "Read index.rst.\n\n"
+        ".. include:: fragments/note.inc\n\n"
+        ".. include:: fragments/note.inc\n\n"
+        "Read sample.txt and then index.rst.\n\n"
+        "Read :doc:`fragments/topic.rst <fragments/topic>` or this example::\n\n"
+        "   fragments/topic.rst\n\n"
+        ".. toctree::\n\n   index\n   fragments/topic\n",
+        encoding="utf-8",
+    )
+    (docs / "index.rst").write_text("#######\nIndex\n#######\n", encoding="utf-8")
+    (docs / "fragments/topic.rst").write_text("#######\nTopic\n#######\n", encoding="utf-8")
+    (docs / "fragments/note.inc").write_text("Introduction.\n\nRead ./topic.rst.\n", encoding="utf-8")
+    (docs / "sample.txt").write_text("sample\n", encoding="utf-8")
+    command = ["check_rst", "--no-config", "--sphinx-src", "docs", "--build-dir", "build", "check"]
+
+    def run(*options: str) -> str:
+        monkeypatch.setattr(sys, "argv", [*command, *options, "docs/reader.rst"])
+        with pytest.raises(SystemExit) as exc:
+            cli.main()
+        assert exc.value.code == 0
+        return capsys.readouterr().out
+
+    text = run()
+    data = json.loads(run("--format=json"))
+    assert data["schema_version"] == 1
+    rows = data["files"][0]["findings"]
+    assert [(row["source"], row["lineno"], row["code"]) for row in rows] == [
+        (None, 5, "reference.bare-filename"),
+        ("docs/fragments/note.inc", 3, "reference.bare-filename"),
+        (None, 11, "reference.bare-filename"),
+        (None, 11, "reference.plain-local-asset"),
+    ]
+    assert all(row["severity"] == "WARNING" and row["location_exact"] and not row["fixable"] for row in rows)
+    messages = [row["text"] for row in rows]
+    assert messages == [
+        "index.rst mentioned as plain text — did you mean a :doc:/:ref: cross-reference? possible target(s): 'index'",
+        "./topic.rst mentioned as plain text — did you mean a :doc:/:ref: cross-reference? "
+        "possible target(s): 'fragments/topic'",
+        "index.rst mentioned as plain text — did you mean a :doc:/:ref: cross-reference? possible target(s): 'index'",
+        "sample.txt names a real local asset but is mentioned as plain text — "
+        "use :download:, include/literalinclude, image/figure, or :file: when "
+        "reader access is intentionally unnecessary; resolved target: 'docs/sample.txt'",
+    ]
+    assert [line for line in text.splitlines() if ": WARNING: " in line] == [
+        f"{row['source'] or 'docs/reader.rst'}:{row['lineno']}: WARNING: {row['text']}" for row in rows
+    ]
+
+
+@pytest.mark.integration
 def test_bare_filenames_skips_literal_block_content(tmp_path: Path) -> None:
     env = _build_multi_file_env(
         tmp_path,
