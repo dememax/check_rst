@@ -20,6 +20,10 @@ the installed command; they do not import private implementation functions or
 reach into this checkout by filesystem path.  This keeps a project such as the
 source Journal independent of implementation layout changes.
 
+This repository validates its own checkout from the repository root with
+``PYTHONPATH=src python3.14 -m check_rst`` so the validation loop exercises the
+implementation under change.  ``AGENTS.md`` defines the self-validation loop.
+
 ==============
 Installation
 ==============
