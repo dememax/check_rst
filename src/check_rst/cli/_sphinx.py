@@ -11,8 +11,10 @@ import dataclasses
 import difflib
 import fcntl
 import io
+import os
 import pathlib
 import re
+import stat
 import subprocess
 import sys
 from typing import TYPE_CHECKING, cast
@@ -1230,10 +1232,13 @@ def _merge_toctree_clusters(
     return merged
 
 
-# A bare filename mention: 'guide.rst', 'coding-standards.rst' — matched by
-# basename only, since prose almost never spells out the full
-# project-relative path a docname carries.
-_BARE_FILENAME_RE = re.compile(r"\b([\w-]+)\.rst\b")
+# The boundary also recognizes characters from unsupported path spellings.
+# This keeps a basename inside a URI, shell path, or drive path from matching.
+# Terminal sentence punctuation is allowed. A dot before a suffix is internal.
+_RST_FILENAME_RE = re.compile(
+    r"(?<![\w./\\\x00@+~:$%#?*&=-])/?(?:[\w.@+-]+/+)*[\w.@+-]+\.rst"
+    r"(?!\.*[\w/\\\x00@+~$%#*&=-]|[?:][\w./\\\x00@+~:$%#?*&=-])"
+)
 
 
 # Real evidence, this Journal's own corpus: 1072 files are named
@@ -1298,6 +1303,102 @@ def _is_inside_file_role(node: docutils.nodes.Node) -> bool:
             return True
         current = current.parent
     return False
+
+
+def _source_relative(path: pathlib.Path, root: pathlib.Path, declared_root: pathlib.Path) -> pathlib.Path | None:
+    """Strip a trusted source prefix without inspecting the candidate on disk."""
+    for prefix in (root, declared_root):
+        if path.is_relative_to(prefix):
+            return path.relative_to(prefix)
+    return None
+
+
+def _walk_source_file(root: pathlib.Path, relative: pathlib.Path, declared_root: pathlib.Path) -> pathlib.Path | None:
+    """Resolve a file one component at a time without following a link outside the source."""
+    remaining = collections.deque(relative.parts)
+    directory = root
+    links = 0
+    while remaining:
+        part = remaining.popleft()
+        if part == "..":
+            if directory == root:
+                return None
+            directory = directory.parent
+            continue
+        path = directory / part
+        try:
+            mode = path.lstat().st_mode
+            if stat.S_ISLNK(mode):
+                # Bound traversal at the same link count as Linux pathname resolution.
+                links += 1
+                if links > 40:
+                    return None
+                target = path.readlink()
+                if target.is_absolute():
+                    relative_target = _source_relative(target, root, declared_root)
+                    if relative_target is None:
+                        return None
+                    target = relative_target
+                    directory = root
+                remaining.extendleft(reversed(target.parts))
+            elif remaining and stat.S_ISDIR(mode):
+                directory = path
+            else:
+                return path if not remaining and stat.S_ISREG(mode) else None
+        except OSError:
+            return None
+    return None
+
+
+def _resolve_qualified_document(
+    env: sphinx.environment.BuildEnvironment, doc: Document, owner: str | None, spelling: str
+) -> str | None:
+    """Return one registered document reached by the spelling from the allowed bases."""
+    srcdir = getattr(env, "srcdir", None)
+    if srcdir is None:
+        return None
+    declared_root = pathlib.Path(srcdir)
+    root = declared_root.resolve()
+    target = pathlib.Path(spelling)
+    paths = {target} if target.is_absolute() else set()
+    if not target.is_absolute():
+        bases = {declared_root, doc.project_root.absolute()}
+        if owner and not owner.startswith("<"):
+            # Sphinx can record an include's source relative to the invocation
+            # directory. CompositionIndex uses the same physical path base.
+            bases.add(pathlib.Path(owner).absolute().parent)
+        for base in bases:
+            # A known base outside the source can reach it via leading ".."
+            # components. Do not follow any unproved path on the way in.
+            parts = target.parts
+            while parts and parts[0] == ".." and not (base.is_relative_to(root) or base.is_relative_to(declared_root)):
+                base = base.parent
+                parts = parts[1:]
+            paths.add(base.joinpath(*parts))
+
+    documents: set[str] = set()
+    for path in paths:
+        relative = _source_relative(path, root, declared_root)
+        if relative is None:
+            continue
+        registered = pathlib.Path(os.path.normpath(declared_root / relative))
+        if not registered.is_relative_to(declared_root):
+            continue
+        registered_relative = registered.relative_to(declared_root)
+        docname = env.path2doc(str(registered))
+        if docname is None or docname not in env.found_docs or pathlib.Path(env.doc2path(docname)) != registered:
+            continue
+        resolved = _walk_source_file(root, relative, declared_root)
+        if resolved is None:
+            continue
+        # A link before ".." may give the raw path a different meaning from
+        # the lexical path Sphinx registered. Both must identify the same file.
+        if relative != registered_relative and resolved != _walk_source_file(root, registered_relative, declared_root):
+            continue
+        documents.add(docname)
+        if len(documents) > 1:
+            return None
+    return next(iter(documents), None)
 
 
 def _resolve_local_asset(
@@ -1392,13 +1493,17 @@ def check_bare_filenames(
     specific suggestion — confirmed by real evidence, see above).
     Otherwise lists every remaining candidate, never guesses a single one.
 
-    Supported text and image asset paths use a narrower confidence gate: the
+    Qualified RST mentions must identify one registered document inside the
+    source, checking the physical owner, Sphinx source root and project root
+    for relative paths. Ambiguous, unknown and self targets stay silent.
+
+    Supported text and image asset paths use an exact-path confidence gate: the
     exact token must resolve to a regular file inside Sphinx's source tree,
     relative to its physical owner, Sphinx source root, or configured project
-    root. Unlike documents, assets never use a project-wide basename index.
+    root. Assets never use a project-wide basename index.
     Sphinx dependencies (:download:, include, literalinclude) and image nodes
-    prove deliberate integration anywhere in the same effective document;
-    :file: proves an intentional filename mention that need not offer access.
+    prove deliberate asset integration anywhere in the same effective document.
+    :file: exempts intentional document and asset filename mentions.
 
     Scans the same author-facing prose Text nodes as check_homoglyphs
     (_has_non_prose_ancestor) — deliberately including inline literal spans
@@ -1435,19 +1540,28 @@ def check_bare_filenames(
     )
     integrated_assets = _integrated_local_assets(env, docname, doc, sphinx_doctree)
     for text_node in sphinx_doctree.findall(docutils.nodes.Text):
-        if _has_non_prose_ancestor(text_node, extra_types=(docutils.nodes.reference, pending_xref)):
+        if _has_non_prose_ancestor(
+            text_node, extra_types=(docutils.nodes.reference, pending_xref)
+        ) or _is_inside_file_role(text_node):
             continue
         s = str(text_node)
         base_line = _node_line(text_node)
         owner_source = _node_source_path(text_node, doc.path)
-        owner_provenance = composition.located(text_node)[1]
+        owner_node, owner_provenance = composition.located(text_node)
         occurrence = composition.occurrence(owner_provenance)
         order = composition.order_key(owner_provenance)
-        for m in _BARE_FILENAME_RE.finditer(s):
-            name = m.group(1)
-            candidates = sorted(c for c in by_basename.get(name, ()) if c != docname)
-            if not candidates or len(candidates) > _MAX_BARE_FILENAME_CANDIDATES:
-                continue
+        for m in _RST_FILENAME_RE.finditer(s):
+            spelling = m.group()
+            if "/" in spelling:
+                target_docname = _resolve_qualified_document(env, doc, owner_node.source, spelling)
+                if target_docname is None or target_docname == docname:
+                    continue
+                candidates = [target_docname]
+            else:
+                name = spelling.removesuffix(".rst")
+                candidates = sorted(c for c in by_basename.get(name, ()) if c != docname)
+                if not candidates or len(candidates) > _MAX_BARE_FILENAME_CANDIDATES:
+                    continue
             exact_line = _helpers._inline_source_line(text_node, m.start())
             lineno = base_line + s[: m.start()].count("\n") if exact_line is None else exact_line
             targets = ", ".join(repr(c) for c in candidates)
@@ -1456,7 +1570,7 @@ def check_bare_filenames(
                     Finding(
                         lineno,
                         Severity.WARNING,
-                        f"{name}.rst mentioned as plain text — did you mean a "
+                        f"{spelling} mentioned as plain text — did you mean a "
                         f":doc:/:ref: cross-reference? possible target(s): {targets}",
                         source=_finding_source(owner_source, doc),
                         code=FindingCode.REFERENCE_BARE_FILENAME,
@@ -1466,8 +1580,6 @@ def check_bare_filenames(
                     occurrence,
                 )
             )
-        if _is_inside_file_role(text_node):
-            continue
         for match in _LOCAL_ASSET_RE.finditer(s):
             target = match.group("path")
             asset = _resolve_local_asset(env, doc, owner_source, target)

@@ -68,13 +68,6 @@ reason = "One dated entry in the \"Real catches\" evidence register; the co-equa
 date = "2026-09-26"
 
 [[retain]]
-path = "docs/development.rst"
-code = "reference.bare-filename"
-source-sha256 = "c82a36852253a4b3870a70ea71cf25c0c390291578ad6a291dd018982637fbc9"
-reason = "Quotes a historical command line; index.rst there is Journal's file, not a check_rst document to link."
-date = "2026-09-26"
-
-[[retain]]
 path = "docs/roadmap.rst"
 code = "inline.nested-markup"
 source-sha256 = "67746213dc67b737cb034b9af480d6809c31bbeb5bed8c6d57667b74f0c89408"
@@ -114,25 +107,4 @@ path = "docs/roadmap.rst"
 code = "reference.bare-filename"
 source-sha256 = "1c4c6a28a6b2d92883b4ab8b16eccf961e5b6690a5e3258291633f09ea965243"
 reason = "Names the index.rst file whose toctree the entry discusses; a literal filename, not a navigation target."
-date = "2026-09-26"
-
-[[retain]]
-path = "docs/rules.rst"
-code = "pseudo-heading.bold-opener"
-source-sha256 = "2fdd1aba6682bd523b269751fe7845cd79f1db007d9aa28719669e69cf2168db"
-reason = "One case in the bare-filename threshold register; the three co-equal cases are read together."
-date = "2026-09-26"
-
-[[retain]]
-path = "docs/rules.rst"
-code = "pseudo-heading.bold-opener"
-source-sha256 = "e92de6bd343b382cc8dd5828ef9f3957ac7d9460900de0be8368d5b5bc47f8fe"
-reason = "One case in the bare-filename threshold register; the three co-equal cases are read together."
-date = "2026-09-26"
-
-[[retain]]
-path = "docs/rules.rst"
-code = "pseudo-heading.bold-opener"
-source-sha256 = "141e8285251823ec1a2f129d26596b222d402cdfd779c47878df624735fcd789"
-reason = "One case in the bare-filename threshold register; the three co-equal cases are read together."
 date = "2026-09-26"

@@ -590,42 +590,45 @@ in :doc:`development`.
 A missing reference is the mirror image of a broken one
 *********************************************************
 
-Prose that mentions a real project document by its bare filename — as plain
-text or inside an inline literal — without turning it into an actual
-``:doc:``/``:ref:`` link is reported as a WARNING (``reference.bare-filename``)
-that names up to five candidate targets.  It is the mirror image of a broken
-reference, which "did you mean" (see :doc:`guide`) helps repair.  It needs the
-live Sphinx environment, so it runs in verified mode only; it never changes the
-exit status and is not auto-fixed, because choosing the role and target syntax
-is a content decision.
+Prose that mentions a real project document by filename or path can produce a
+WARNING (``reference.bare-filename``) suggesting up to five targets for a
+``:doc:`` or ``:ref:`` link.  The rule runs only in verified mode, with the live
+Sphinx environment.  The WARNING leaves the exit status unchanged.  Choosing
+the role and target is a content decision, so the rule offers no automatic
+fix.  The guide's "did you mean" suggestions cover broken references
+(:doc:`guide`).
 
 =====================================
 Filename mentions: what is detected
 =====================================
 
-A mention matches a known document by basename, not full path: prose usually
-spells ``coding-standards.rst`` even when Sphinx resolves
-``product-gui/coding-standards``.  The check scans the same author-facing
-prose Text nodes as the homoglyph rule, inline literals included, because a
-filename in double backticks is how authors typeset one; the line points at
-the mention itself.
+The rule reads whole ``.rst`` filename and path tokens in prose, including
+inline literals.  A bare filename such as ``coding-standards.rst`` matches by
+basename, so a document named ``product-gui/coding-standards`` is a candidate.
+Dotted basenames are matched in full.
+
+A qualified spelling such as ``product-gui/coding-standards.rst`` must name a
+source file registered by Sphinx.  A relative spelling is checked from the
+physical file that owns the mention, the Sphinx source root and the project
+root.  An absolute spelling is checked as written.  The file must resolve
+inside the Sphinx source tree, and all successful lookups must identify the
+same document.  When the location can be proved, the warning points at the
+physical line of the mention.
 
 ======================================================
 Filename mentions: what is deliberately not detected
 ======================================================
 
-Silence has to be as deliberate as the WARNING itself:
+A bare filename stays silent when excluding the current document leaves zero
+or more than five candidates.  A qualified spelling stays silent when it
+names the current document, matches no registered source file, escapes the
+source tree, or identifies different documents from different bases.
+Qualified lookups never fall back to a basename match or expand home-directory
+shorthand.  A token with a suffix beyond ``.rst``, such as ``guide.rst.bak``,
+is outside the rule.
 
-* **No known doc shares the basename** — nothing confident to
-  suggest, stay silent rather than guess.
-* **The only match is the mentioning document's own docname** —
-  mentioning your own filename is not a missing cross-reference.
-* **More than 5 documents share the basename** — confirmed by real
-  evidence: a name shared that widely is a naming convention, not a specific,
-  actionable target.  The cutoff is deliberately generous and not tuned per
-  corpus.
-
-Mentions inside real references or roles, and literal blocks, are not checked.
+Existing reference text and literal blocks are excluded.  Use the ``:file:``
+role to mark an intentional filename or path mention.
 
 =================================
 Filename mentions: dispositions
