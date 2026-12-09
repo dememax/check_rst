@@ -1836,12 +1836,17 @@ every line the tool prints belongs to exactly one level.
        ``levels:`` legend
    * - 2
      - ``--verbose``
-     - Level 1, plus the outline's ``blocks:`` summary, the footer's
+     - Level 1, plus finding codes on ordinary ``check`` finding lines,
+       the outline's ``blocks:`` summary, the footer's
        ``lines:``/``words:`` counts, top/rare prose words, and the
        bold/rubric WARNING extra detail (the actual text, a preview of
        the following paragraph, the enclosing section title —
        everything needed to judge promote-vs-leave with no file read
        at all)
+
+With ``check --verbose``, the rule code in brackets follows the severity,
+as in ``page.rst:5: ERROR: [hygiene.trailing-whitespace] ...``.  The code
+precedes the ``[project-wide]`` marker when present.
 
 ``--quiet`` and ``--verbose`` are mutually exclusive; argparse rejects their
 combination with exit status 2.  The ``levels:`` legend is the one deliberate
@@ -2101,7 +2106,7 @@ genuinely do not fit.
 De-facto compiler output
 ==========================
 
-Every finding is bare ``path:line: WARNING: message`` or
+By default, finding lines are bare ``path:line: WARNING: message`` or
 ``path:line: ERROR: message`` — nothing before the path, nothing
 decorating the severity word beyond the word itself.  This is the
 shape generic tooling already knows how to consume: an IDE's

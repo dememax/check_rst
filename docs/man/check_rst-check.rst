@@ -86,7 +86,8 @@ IMPORTANT OPTIONS
 
 ``--quiet``, ``--verbose``, ``--word-samples N``
    Control progress, supporting detail, and prose-word samples.  ``--quiet``
-   and ``--verbose`` are mutually exclusive.
+   and ``--verbose`` are mutually exclusive.  ``--verbose`` adds the finding
+   code in brackets after the severity of each ordinary finding line.
 
 *************
 EXIT STATUS

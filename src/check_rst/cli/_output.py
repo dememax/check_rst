@@ -514,6 +514,8 @@ def _print_findings(
     prefix: str,
     no_warnings: bool,
     suppress: bool = False,
+    *,
+    show_code: bool = False,
 ) -> tuple[int, int]:
     """Print findings; return (error count, visible-warning count).
 
@@ -544,8 +546,12 @@ def _print_findings(
         # compiler output").  Bare "{prefix}:{f}" already reads as
         # "path:line: WARNING: message" via Finding.__str__ — the shape generic
         # tooling (IDE problem matchers, editor jump-to-error) parses.
+        display = str(f)
+        if show_code:
+            line, severity, message = display.split(": ", 2)
+            display = f"{line}: {severity}: [{f.code.value}] {message}"
         with _report_kind(report_kind):
-            print(f"{finding_prefix}:{f}")
+            print(f"{finding_prefix}:{display}")
         hint = _FINDING_HINTS.get(f.code)
         if hint is not None and f.code not in _hints_shown:
             _hints_shown.add(f.code)

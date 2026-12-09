@@ -500,6 +500,7 @@ def _run_phase1(
     state: _PipelineState,
 ) -> None:
     """Run byte/RST checks and accumulate one normalized document per file."""
+    show_code = args.command == "check" and args.verbose
     # ------------------------------------------------------------------ Phase 1
     mode_tag = " [fix]" if args.fix else " [diff]" if args.diff else ""
     if not args.quiet:
@@ -630,7 +631,7 @@ def _run_phase1(
                     state.would_change.add(pstr)  # fix_hygiene would rewrite this file
                 if args.json:
                     state.json_records[path]["findings"].extend(hygiene_v)
-                e, w = _print_findings(hygiene_v, pstr, args.no_warnings, suppress_findings)
+                e, w = _print_findings(hygiene_v, pstr, args.no_warnings, suppress_findings, show_code=show_code)
                 state.total_errors += e
                 state.hidden_errors += e if suppress_findings else 0
                 state.total_warnings += w
@@ -746,7 +747,7 @@ def _run_phase1(
             state.judged_paths.update(include.resolved for include in document.includes)
         if args.json:
             state.json_records[path]["findings"].extend(phase1_v)
-        e, w = _print_findings(open_v, pstr, args.no_warnings, suppress_findings)
+        e, w = _print_findings(open_v, pstr, args.no_warnings, suppress_findings, show_code=show_code)
         state.total_errors += e
         state.hidden_errors += e if suppress_findings else 0
         state.total_warnings += w
@@ -841,6 +842,7 @@ def _run_sphinx_phases(
     state: _PipelineState,
 ) -> None:
     """Run heuristic or verified Sphinx structure and build checks."""
+    show_code = args.command == "check" and args.verbose
     # ------------------------------------------------------------ Phase 2 & 3
     if not args.quiet:
         print()
@@ -1020,7 +1022,9 @@ def _run_sphinx_phases(
                 verified_retained_v = [finding for finding in verified_v if finding.retained is not None]
                 if args.json:
                     state.json_records[path]["findings"].extend(verified_v)
-                e, w = _print_findings(verified_open_v, str(path), args.no_warnings, suppress_findings)
+                e, w = _print_findings(
+                    verified_open_v, str(path), args.no_warnings, suppress_findings, show_code=show_code
+                )
                 state.total_errors += e
                 state.hidden_errors += e if suppress_findings else 0
                 state.total_warnings += w
@@ -1243,7 +1247,7 @@ def _run_sphinx_phases(
                 state.sphinx_findings_json = [
                     _finding_record(f) for f in sphinx_v if not args.no_warnings or f.severity != Severity.WARNING
                 ]
-            e, w = _print_findings(sphinx_v, "sphinx", args.no_warnings, suppress_findings)
+            e, w = _print_findings(sphinx_v, "sphinx", args.no_warnings, suppress_findings, show_code=show_code)
             if not args.quiet:
                 if restatements:
                     print(f"↷ sphinx: {restatements} proven fixable restatement(s) suppressed")
