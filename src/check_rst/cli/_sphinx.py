@@ -1364,9 +1364,9 @@ def _resolve_qualified_document(
     if not target.is_absolute():
         bases = {declared_root, doc.project_root.absolute()}
         if owner and not owner.startswith("<"):
-            # Sphinx can record an include's source relative to the invocation
-            # directory. CompositionIndex uses the same physical path base.
-            bases.add(pathlib.Path(owner).absolute().parent)
+            # Reverse Docutils' relative_path spelling lexically, including
+            # its ".." components. The candidate walk still checks any links.
+            bases.add(pathlib.Path(os.path.abspath(owner)).parent)
         for base in bases:
             # A known base outside the source can reach it via leading ".."
             # components. Do not follow any unproved path on the way in.

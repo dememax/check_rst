@@ -595,8 +595,8 @@ WARNING (``reference.bare-filename``) suggesting up to five targets for a
 ``:doc:`` or ``:ref:`` link.  The rule runs only in verified mode, with the live
 Sphinx environment.  The WARNING leaves the exit status unchanged.  Choosing
 the role and target is a content decision, so the rule offers no automatic
-fix.  The guide's "did you mean" suggestions cover broken references
-(:doc:`guide`).
+fix.  A missing reference is the mirror image of a broken one, for which
+:doc:`guide` describes "did you mean" suggestions.
 
 =====================================
 Filename mentions: what is detected
@@ -620,12 +620,19 @@ Filename mentions: what is deliberately not detected
 ======================================================
 
 A bare filename stays silent when excluding the current document leaves zero
-or more than five candidates.  A qualified spelling stays silent when it
-names the current document, matches no registered source file, escapes the
-source tree, or identifies different documents from different bases.
-Qualified lookups never fall back to a basename match or expand home-directory
-shorthand.  A token with a suffix beyond ``.rst``, such as ``guide.rst.bak``,
-is outside the rule.
+or more than five candidates.  With no candidate there is no confident link
+to suggest, and mentioning the current document's own filename calls for no
+self-link.  The evidence behind this rule showed a repeated basename used as
+a naming convention.  More than five candidates make the suggestion too
+broad to be useful.  The deliberately generous cutoff applies across corpora.
+
+A qualified spelling stays silent when it names the current document, matches
+no registered source file, escapes the source tree, or identifies different
+documents from different bases.  A path names one particular file.  Falling
+back to its basename could suggest an unrelated project document with the
+same name.  Qualified lookups also leave home-directory shorthand untouched.
+A token with a suffix beyond ``.rst``, such as ``guide.rst.bak``, is outside the
+rule.
 
 Existing reference text and literal blocks are excluded.  Use the ``:file:``
 role to mark an intentional filename or path mention.
