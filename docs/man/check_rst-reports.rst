@@ -41,6 +41,10 @@ In verified mode, ``--no-toctree`` omits toctree expansion from the reported
 structure only.  Verified setup, include contexts, and incoming references
 remain complete; the flag is not a performance option.
 
+On a miss, ``context`` exits 1.  A unique case-sensitive prefix of an entry's
+selector or text is reported with its physical range before any closest
+candidates.  The hint gives an exact selector for a subsequent query.
+
 On the verified route, ``context`` prints ``Sphinx settings:`` before using the
 build directory.  The prelude also appears when the accepted query later
 fails.  A file outside the Sphinx source uses the heuristic route.

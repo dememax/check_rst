@@ -1010,6 +1010,20 @@ def _format_no_exact_match(path: pathlib.Path, query: str, candidates: list[Cont
         f"hint: inspect selectors with outline {path}",
     ]
     closest = _closest_context_candidates(candidates, query)
+    prefixes = [
+        candidate
+        for candidate in candidates
+        if query
+        and any(
+            text.startswith(query)
+            for text in (candidate.selector, candidate.universal_selector, *candidate.match_texts)
+        )
+    ]
+    if len(prefixes) == 1:
+        prefix = prefixes[0]
+        lines.append(f"unique prefix match: {_context_candidate_line(prefix)}")
+        # Keep the existing ranked list except for the entry already shown.
+        closest = [candidate for candidate in closest if candidate is not prefix]
     if closest:
         lines.append("closest candidates:")
         lines.extend(f"  {_context_candidate_line(candidate)}" for candidate in closest)

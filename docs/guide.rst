@@ -1733,13 +1733,17 @@ with a suppression count rather than silently truncated.
 An exact semantic value may legitimately occur more than once.  In that
 case the command exits 1 and prints compact candidates with selector, kind,
 range, and parent path instead of guessing; at most 20 are printed, followed
-by the suppressed count.  Repeat the command with the chosen selector.  No
-match also exits 1, and additionally prints up to 3 textually closest
-candidates — e.g. a plausible plain-ASCII guess at a title carrying a curly
-quote or an arrow — so the exact string can be copied without a round-trip
-through ``outline``; this is a hint only, never a selection, and a query
-unrelated to anything in the document gets the plain miss with no manufactured
-suggestions.  A unique resolution exits 0 even when the briefing
+by the suppressed count.  Repeat the command with the chosen selector.
+
+No exact match also exits 1.  When the query is a case-sensitive prefix of
+the selector or entry text of exactly one entry, the ``unique prefix match:``
+line shows that entry's selector and physical range.  Up to 3 textually
+closest candidates can follow, with the prefix entry shown only once.
+For example, a plain-ASCII guess at a title with a curly quote or arrow can
+surface the exact selector for another query.  These hints preserve exact
+selection.  An unrelated query gets the plain miss.
+
+A unique resolution exits 0 even when the briefing
 contains an applicable ERROR: the exit status answers whether the query was
 resolved, not whether the document validates.  ``context`` prepares an
 edit; the three-step validation loop still validates it.
