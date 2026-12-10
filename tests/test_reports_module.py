@@ -1946,6 +1946,82 @@ def test_cli_context_no_exact_match_hints_closest_candidate(
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    ("query", "second_title", "suggestions"),
+    [
+        pytest.param(
+            "Cache config",
+            "Local Cache config",
+            (
+                'unique prefix match: test:Cache configuration — section "Cache configuration" (#o) — 1-5',
+                "closest candidates:",
+                '  test:Local Cache config — section "Local Cache config" (#o) — 7-11',
+            ),
+            id="unique-title",
+        ),
+        pytest.param(
+            "test:Cache config",
+            "Local Cache config",
+            (
+                'unique prefix match: test:Cache configuration — section "Cache configuration" (#o) — 1-5',
+                "closest candidates:",
+                '  test:Local Cache config — section "Local Cache config" (#o) — 7-11',
+            ),
+            id="unique-selector",
+        ),
+        pytest.param(
+            "Cache config",
+            "Cache config examples",
+            (
+                "closest candidates:",
+                '  test:Cache configuration — section "Cache configuration" (#o) — 1-5',
+                '  test:Cache config examples — section "Cache config examples" (#o) — 7-11',
+            ),
+            id="control-shared-prefix",
+        ),
+        pytest.param(
+            "cache config",
+            "Local Cache config",
+            (
+                "closest candidates:",
+                '  test:Local Cache config — section "Local Cache config" (#o) — 7-11',
+                '  test:Cache configuration — section "Cache configuration" (#o) — 1-5',
+            ),
+            id="control-case-sensitive",
+        ),
+        pytest.param("Utterly unrelated query", "Local Cache config", (), id="control-no-prefix"),
+    ],
+)
+def test_cli_context_no_exact_match_reports_only_unique_prefix(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    query: str,
+    second_title: str,
+    suggestions: tuple[str, ...],
+) -> None:
+    adornment = "#" * (len(second_title) + 2)
+    (tmp_path / "test.rst").write_text(
+        "#####################\nCache configuration\n#####################\n\nBody.\n\n"
+        f"{adornment}\n{second_title}\n{adornment}\n\nBody.\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", ["check_rst", "--no-config", "context", query, "test.rst"])
+
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+
+    assert exc.value.code == 1
+    expected_lines = (
+        f"check_rst: test.rst: no exact entry match for {query!r}",
+        "hint: inspect selectors with outline test.rst",
+        *suggestions,
+    )
+    assert capsys.readouterr() == ("\n".join(expected_lines) + "\n", "")
+
+
+@pytest.mark.integration
 def test_cli_context_no_exact_match_omits_hint_without_any_close_candidate(
     rst_repo: Path,
     monkeypatch: pytest.MonkeyPatch,
