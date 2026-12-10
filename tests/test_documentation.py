@@ -140,6 +140,14 @@ def test_release_docs_require_a_concrete_clean_export_build() -> None:
 
 
 @pytest.mark.unit
+def test_release_docs_allow_measurement_commit_after_candidate() -> None:
+    releasing = _normalized_text(DOCS_DIR / "releasing.rst")
+
+    assert "``origin/main`` is still the reviewed candidate commit" in releasing
+    assert "optional performance row commit, the release-identity RED and the version bump" in releasing
+
+
+@pytest.mark.unit
 def test_isolated_development_recipe_installs_the_test_runner() -> None:
     """A fresh non-system venv can run the development guide's pytest command."""
     readme = _normalized_text(PROJECT_ROOT / "README.md")
