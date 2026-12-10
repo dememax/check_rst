@@ -876,6 +876,8 @@ def _build_cli_parser() -> argparse.ArgumentParser:
         "outline",
         parents=[outline_full],
         help="print each file's section structure (structure-only by default)",
+        # Keep the outline help within its line budget with one spare terminal column.
+        formatter_class=lambda prog: argparse.HelpFormatter(prog, width=shutil.get_terminal_size().columns - 1),
         description=(
             "Reader role: this file's section tree and complete physical ranges, navigable without a linear read. "
             "Structure-only by default; --with-findings restores the complete validation report. "
