@@ -305,6 +305,45 @@ def test_verified_readers_report_sphinx_settings(
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    ("target", "cwd_kind", "status", "hint_operand"),
+    [
+        pytest.param("-read me", "root", 1, "'docs/-read me.rst'", id="relative-document"),
+        pytest.param("-read me", "source", 1, "'./-read me.rst'", id="option-like-document"),
+        pytest.param("-read me", "foreign", 1, "'{project}/docs/-read me.rst'", id="absolute-document"),
+        pytest.param("absent", "root", 1, None, id="control-unknown"),
+        pytest.param("-READ ME", "root", 1, None, id="control-docname-case"),
+        pytest.param("SyNtHeTiC", "root", 0, None, id="control-label"),
+    ],
+)
+def test_refs_missing_label_hints_document_incoming_references(
+    reader_project: Path, target: str, cwd_kind: str, status: int, hint_operand: str | None
+) -> None:
+    docs = reader_project / "docs"
+    (docs / "-read me.rst").write_text(":orphan:\n\n#########\nRead me\n#########\n", encoding="utf-8")
+    cwd = {"root": reader_project, "source": docs, "foreign": reader_project.parent / "foreign"}[cwd_kind]
+    cwd.mkdir(exist_ok=True)
+    config = () if cwd == reader_project else ("--config", str(reader_project / ".check_rst.toml"))
+
+    result = _run_cli(cwd, *config, "refs", f"--target={target}")
+
+    assert (result.returncode, result.stderr) == (status, "")
+    config_line, settings, runtime, *body = result.stdout.splitlines()
+    assert config_line.startswith("config: ")
+    assert settings.startswith("Sphinx settings: ")
+    assert runtime.startswith("runtime: ")
+    expected = ["References to synthetic (index#synthetic):", "  (none)"]
+    if status == 1:
+        expected = [f"check_rst: no Sphinx label {target!r}"]
+    if hint_operand is not None:
+        operand = hint_operand.format(project=reader_project)
+        expected.append(
+            f"hint: list incoming references to the Sphinx document {target!r} with check_rst refs {operand}"
+        )
+    assert body == expected
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize(("limit", "quiet"), [(3, False), (2, False), (3, True)])
 def test_verified_outline_settings_count_toward_output_budget(reader_project: Path, limit: int, quiet: bool) -> None:
     flags = ("--quiet",) if quiet else ()
