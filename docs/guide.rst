@@ -1740,8 +1740,10 @@ the selector or entry text of exactly one entry, the ``unique prefix match:``
 line shows that entry's selector and physical range.  Up to 3 textually
 closest candidates can follow, with the prefix entry shown only once.
 For example, a plain-ASCII guess at a title with a curly quote or arrow can
-surface the exact selector for another query.  These hints preserve exact
-selection.  An unrelated query gets the plain miss.
+surface the exact selector so the exact string can be copied without a
+round-trip through ``outline``.  Pass that selector as the entry argument to
+the next ``context`` query.  These hints preserve exact selection.  An
+unrelated query gets the plain miss.
 
 A unique resolution exits 0 even when the briefing
 contains an applicable ERROR: the exit status answers whether the query was

@@ -120,13 +120,15 @@ Publish named refs atomically
 *******************************
 
 Publishing is a separate, outward-facing action and requires the maintainer's
-explicit go-ahead.  Fetch first, confirm that ``origin/main`` is still the
-parent of the two release commits, and check the prospective tag name without
-masking a remote-query failure:
+explicit go-ahead.  Fetch first and confirm that ``origin/main`` is still the
+reviewed candidate commit.  Local ``main`` and the tag must identify the
+reviewed bump commit.  Verify that the intervening commits are exactly the
+optional performance row commit, the release-identity RED and the version bump.
+Check the prospective tag name without masking a remote-query failure:
 
 .. code-block:: bash
 
-   git fetch origin
+   git fetch origin || exit 1
    remote_tags=$(git ls-remote --tags origin vX.Y.Z) \
      || { echo "remote tag check failed; stop"; exit 1; }
    test -z "$remote_tags" \
