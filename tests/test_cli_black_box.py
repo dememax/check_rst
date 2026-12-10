@@ -101,6 +101,242 @@ def _run_verified_context(
     )
 
 
+@pytest.fixture
+def reader_project(tmp_path: Path) -> Path:
+    project = tmp_path / "project"
+    docs = project / "docs"
+    docs.mkdir(parents=True)
+    (docs / "conf.py").write_text('project = "Synthetic"\nroot_doc = "index"\n', encoding="utf-8")
+    (docs / "index.rst").write_text(".. _synthetic:\n\n#######\nIndex\n#######\n\nBody.\n", encoding="utf-8")
+    (project / "outside.rst").write_text("#########\nOutside\n#########\n\nBody.\n", encoding="utf-8")
+    (project / ".check_rst.toml").write_text(
+        f'sphinx-src = "docs"\nbuild-dir = "{tmp_path / "configured-build"}"\n',
+        encoding="utf-8",
+    )
+    return project
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("arguments", "settings_kind", "status", "result_line"),
+    [
+        pytest.param(("outline", "docs/index.rst"), "configured", 0, "Outline: docs/index.rst", id="outline"),
+        pytest.param(
+            ("outline", "--verbose", "docs/index.rst"), "configured", 0, "Outline: docs/index.rst", id="outline-verbose"
+        ),
+        pytest.param(
+            (
+                "--no-config",
+                "--sphinx-src",
+                "docs",
+                "--build-dir",
+                "local-build",
+                "outline",
+                "--sections-only",
+                "docs/index.rst",
+            ),
+            "local",
+            0,
+            "Outline: docs/index.rst",
+            id="outline-sections",
+        ),
+        pytest.param(
+            ("outline", "--with-findings", "docs/index.rst"),
+            "configured",
+            0,
+            "Phase 1: RST rules (whole files)",
+            id="outline-findings",
+        ),
+        pytest.param(
+            ("outline", "--verbose", "--with-findings", "docs/index.rst"),
+            "configured",
+            0,
+            "Phase 1: RST rules (whole files)",
+            id="outline-verbose-findings",
+        ),
+        pytest.param(("outline", "--quiet", "docs/index.rst"), None, 1, "(1 error(s) not shown", id="outline-quiet"),
+        pytest.param(
+            ("outline", "--quiet", "--with-findings", "docs/index.rst"),
+            None,
+            1,
+            "docs/index.rst:4: ERROR: adornment must be 7 chars",
+            id="outline-quiet-findings",
+        ),
+        pytest.param(
+            ("--no-config", "--sphinx-src", "docs", "--build-dir", "outline-cache", "outline", "outside.rst"),
+            "outside-outline",
+            0,
+            "Outline: outside.rst (outside sphinx-src — Phase 0/1 only)",
+            id="outline-outside",
+        ),
+        pytest.param(
+            ("--no-config", "outline", "docs/index.rst"), None, 0, "Outline: docs/index.rst", id="outline-heuristic"
+        ),
+        pytest.param(
+            ("outline", "missing.rst"), None, 1, "check_rst: missing.rst: file not found", id="outline-invalid"
+        ),
+        pytest.param(("context", "Index", "docs/index.rst"), "configured", 0, "Context: docs/index.rst", id="context"),
+        pytest.param(
+            ("--no-config", "--sphinx-src", ".", "context", "Index", "index.rst"),
+            "temporary",
+            0,
+            "Context: index.rst",
+            id="context-temporary",
+        ),
+        pytest.param(
+            (
+                "--no-config",
+                "--sphinx-src",
+                "docs",
+                "--build-dir",
+                "context-cache",
+                "context",
+                "Outside",
+                "outside.rst",
+            ),
+            None,
+            0,
+            "outside.rst: outside sphinx-src — Phase 0/1 only",
+            id="context-outside",
+        ),
+        pytest.param(
+            ("--no-config", "context", "Index", "docs/index.rst"),
+            None,
+            0,
+            "unavailable — verified Sphinx mode required",
+            id="context-heuristic",
+        ),
+        pytest.param(
+            ("context", "Absent", "docs/index.rst"),
+            "configured",
+            1,
+            "check_rst: docs/index.rst: no exact entry match for 'Absent'",
+            id="context-missing-entry",
+        ),
+        pytest.param(
+            ("context", "Index", "missing.rst"), None, 1, "check_rst: missing.rst: file not found", id="context-invalid"
+        ),
+        pytest.param(("refs", "docs/index.rst"), "configured", 0, "References: docs/index.rst", id="refs"),
+        pytest.param(
+            ("refs", "--target", "synthetic"),
+            "configured",
+            0,
+            "References to synthetic (index#synthetic):",
+            id="refs-target",
+        ),
+        pytest.param(
+            ("refs", "--target", "absent"),
+            "configured",
+            1,
+            "check_rst: no Sphinx label 'absent'",
+            id="refs-missing-label",
+        ),
+        pytest.param(
+            ("refs", "outside.rst"), None, 1, "check_rst: outside.rst: not part of --sphinx-src", id="refs-invalid"
+        ),
+        pytest.param(("targets",), "configured", 0, "Targets: 2 match(es)", id="targets"),
+        pytest.param(("targets", "synthetic"), "configured", 0, "Targets: 1 match(es)", id="targets-pattern"),
+        pytest.param(
+            ("targets", "--exact", "synthetic"),
+            "configured",
+            0,
+            "ref synthetic: index.rst:1 -> index#synthetic",
+            id="targets-exact",
+        ),
+        pytest.param(
+            ("targets", "--exact", "absent"),
+            "configured",
+            1,
+            "check_rst: no Sphinx target 'absent'",
+            id="targets-missing-exact",
+        ),
+        pytest.param(
+            ("targets", "--limit", "0"), None, 1, "check_rst: targets --limit must be >= 1", id="targets-invalid"
+        ),
+    ],
+)
+def test_verified_readers_report_sphinx_settings(
+    reader_project: Path,
+    arguments: tuple[str, ...],
+    settings_kind: str | None,
+    status: int,
+    result_line: str,
+) -> None:
+    configured_build = reader_project.parent / "configured-build"
+    settings_by_kind = {
+        "configured": (
+            "Sphinx settings: config=.check_rst.toml (discovery), sphinx-src=docs (configuration), "
+            f"build-dir={configured_build} (configuration)"
+        ),
+        "local": "Sphinx settings: config=disabled (CLI), sphinx-src=docs (CLI), build-dir=local-build (CLI)",
+        "outside-outline": "Sphinx settings: config=disabled (CLI), sphinx-src=docs (CLI), build-dir=outline-cache (CLI)",
+        "temporary": (
+            "Sphinx settings: config=disabled (CLI), sphinx-src=. (CLI), "
+            "build-dir=temporary directory (default, removed after the run)"
+        ),
+    }
+    if "--quiet" in arguments:
+        # A recoverable geometry error distinguishes the two quiet views.
+        index = reader_project / "docs/index.rst"
+        index.write_text(index.read_text(encoding="utf-8").replace("#######", "#####"), encoding="utf-8")
+    cwd = reader_project / "docs" if settings_kind == "temporary" else reader_project
+    result = _run_cli(cwd, *arguments)
+    lines = result.stdout.splitlines()
+
+    assert (result.returncode, result.stderr) == (status, "")
+    assert any(line.lstrip().startswith(result_line) for line in lines), result.stdout
+    if arguments == ("context", "Index", "docs/index.rst"):
+        assert (configured_build / ".check_rst.lock").is_file()
+        assert (configured_build / ".doctrees/environment.pickle").is_file()
+    if "outside.rst" in arguments:
+        assert (reader_project / "outline-cache/.check_rst.lock").is_file() == (settings_kind == "outside-outline")
+        assert not (reader_project / "context-cache").exists()
+    expected = [settings_by_kind[settings_kind]] if settings_kind is not None else []
+    assert [line for line in lines if line.startswith("Sphinx settings: ")] == expected
+    if expected:
+        runtime = next((index for index, line in enumerate(lines) if line.startswith("runtime: ")), None)
+        if runtime is None:
+            assert lines[0] == expected[0]
+            assert not any(line.startswith(("config: ", "Phase ")) for line in lines)
+        else:
+            assert lines[runtime - 1] == expected[0]
+            if settings_kind == "configured":
+                assert lines[0] == f"config: .check_rst.toml — sphinx-src=docs, build-dir={configured_build}"
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("limit", "quiet"), [(3, False), (2, False), (3, True)])
+def test_verified_outline_settings_count_toward_output_budget(reader_project: Path, limit: int, quiet: bool) -> None:
+    flags = ("--quiet",) if quiet else ()
+    result = _run_cli(
+        reader_project, "outline", "--sections-only", "--max-output-lines", str(limit), *flags, "docs/index.rst"
+    )
+    lines = result.stdout.splitlines()
+    total = 3 if quiet else 4
+    shown = limit - 2
+    skipped_outline = 2 if quiet else 3
+    summary = (
+        f"check_rst: output limited — {shown} of {total} detail line(s) shown, "
+        f"{total - shown} skipped ({skipped_outline} outline); full output requires {total + 2} lines"
+    )
+    assert (result.returncode, result.stderr) == (0, "")
+    assert len(lines) == limit
+    if shown:
+        configured_build = reader_project.parent / "configured-build"
+        expected_first_line = (
+            "Outline: docs/index.rst"
+            if quiet
+            else "Sphinx settings: config=.check_rst.toml (discovery), sphinx-src=docs (configuration), "
+            f"build-dir={configured_build} (configuration)"
+        )
+        assert lines[0] == expected_first_line
+    assert lines[-2] == summary
+    assert lines[-1] == (
+        "check_rst: 1 file(s) checked, 0 error(s), 0 warning(s), "
+        "45 char(s) (= bytes, 19 distinct, 11 once), 1 space(s) (2%)"
+    )
+
+
 @pytest.mark.integration
 def test_verified_check_keeps_nested_code_role_warning(tmp_path: Path) -> None:
     (tmp_path / "conf.py").write_text(
@@ -176,7 +412,11 @@ def test_verified_context_refreshes_document_added_since_warm_build(tmp_path: Pa
 
     assert cold.returncode == 1
     assert "a.rst reports depth 2 and standalone use reports depth 1" in cold.stdout
-    assert (warm.returncode, warm.stdout, warm.stderr) == (cold.returncode, cold.stdout, cold.stderr)
+    warm_settings, _, warm_body = warm.stdout.partition("\n")
+    cold_settings, _, cold_body = cold.stdout.partition("\n")
+    assert warm_settings == "Sphinx settings: config=none (default), sphinx-src=. (CLI), build-dir=warm-build (CLI)"
+    assert cold_settings == "Sphinx settings: config=none (default), sphinx-src=. (CLI), build-dir=cold-build (CLI)"
+    assert (warm.returncode, warm_body, warm.stderr) == (cold.returncode, cold_body, cold.stderr)
 
 
 @pytest.mark.integration
@@ -208,7 +448,11 @@ def test_verified_context_refreshes_document_excluded_since_warm_build(tmp_path:
 
     assert (cold.returncode, cold.stderr) == (0, "")
     assert "selector: part:Shared" in cold.stdout
-    assert (warm.returncode, warm.stdout, warm.stderr) == (cold.returncode, cold.stdout, cold.stderr)
+    warm_settings, _, warm_body = warm.stdout.partition("\n")
+    cold_settings, _, cold_body = cold.stdout.partition("\n")
+    assert warm_settings == "Sphinx settings: config=none (default), sphinx-src=. (CLI), build-dir=warm-build (CLI)"
+    assert cold_settings == "Sphinx settings: config=none (default), sphinx-src=. (CLI), build-dir=cold-build (CLI)"
+    assert (warm.returncode, warm_body, warm.stderr) == (cold.returncode, cold_body, cold.stderr)
 
 
 @pytest.mark.integration

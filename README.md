@@ -77,6 +77,7 @@ This repository can describe a document without a linear source scan:
 
 ```console
 $ check_rst outline --outline-depth 1 --sections-only docs/releasing.rst
+Sphinx settings: config=.check_rst.toml (discovery), sphinx-src=docs (configuration), build-dir=/tmp/check-rst-sphinx-build (configuration)
 Outline: docs/releasing.rst
   levels: 1 '#o' (1), 2 '*o' (5), 6 sections total; next free section char: '='
   6-158:#o Releasing check_rst [5 subsections, 5 code blocks, 2 lists]

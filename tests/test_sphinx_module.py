@@ -1190,6 +1190,7 @@ def test_verified_context_discovery_failure_is_clean_error_not_traceback(
         return app
 
     monkeypatch.setattr(_sphinx, "_construct_sphinx_application", construct_with_failed_discovery)
+    monkeypatch.chdir(tmp_path)
     outcome: tuple[int, str] | BaseException
     try:
         outcome = _verified_run(tmp_path, monkeypatch, capsys, "context", "Index", str(selected))
@@ -1199,7 +1200,10 @@ def test_verified_context_discovery_failure_is_clean_error_not_traceback(
     assert not isinstance(outcome, BaseException), f"discovery escaped as {type(outcome).__name__}"
     code, out = outcome
     assert code == 1
-    assert out == "check_rst: Sphinx environment build failed: DocumentError: invented discovery failure\n"
+    assert out == (
+        "Sphinx settings: config=none (default), sphinx-src=. (CLI), build-dir=_build (CLI)\n"
+        "check_rst: Sphinx environment build failed: DocumentError: invented discovery failure\n"
+    )
     assert "Traceback" not in out
 
 

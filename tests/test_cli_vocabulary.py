@@ -170,6 +170,16 @@ def test_outline_help_states_findings_and_exit_status(
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("command", ["outline", "context", "refs", "targets"])
+def test_verified_reader_help_mentions_build_directory_writes(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: str
+) -> None:
+    code, out = _run(monkeypatch, capsys, command, "--help")
+    assert code == 0
+    assert " ".join(out.split()).count("Verified Sphinx mode writes to the build directory.") == 1
+
+
+@pytest.mark.integration
 def test_reader_help_names_include_context_refusals(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
