@@ -876,14 +876,12 @@ def _build_cli_parser() -> argparse.ArgumentParser:
         "outline",
         parents=[outline_full],
         help="print each file's section structure (structure-only by default)",
-        # Keep the outline help within its line budget with one spare terminal column.
-        formatter_class=lambda prog: argparse.HelpFormatter(prog, width=shutil.get_terminal_size().columns - 1),
         description=(
             "Reader role: this file's section tree and complete physical ranges, navigable without a linear read. "
             "Structure-only by default; --with-findings restores the complete validation report. "
-            "Structure is always whole-document; validation ERRORs still make outline exit 1. When "
-            "include contexts disagree or cannot be judged, outline also exits 1 rather than show one "
-            "context as authoritative. Verified Sphinx mode writes to the build directory."
+            "Structure is always whole-document; validation ERRORs still make outline exit 1. "
+            "It refuses if include contexts disagree or cannot be judged (exit 1). "
+            "Verified Sphinx mode writes to the build directory."
         ),
         epilog=_DOCUMENTATION_EPILOG,
     )
