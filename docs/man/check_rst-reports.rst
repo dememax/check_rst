@@ -41,6 +41,10 @@ In verified mode, ``--no-toctree`` omits toctree expansion from the reported
 structure only.  Verified setup, include contexts, and incoming references
 remain complete; the flag is not a performance option.
 
+On the verified route, ``context`` prints ``Sphinx settings:`` before using the
+build directory.  The prelude also appears when the accepted query later
+fails.  A file outside the Sphinx source uses the heuristic route.
+
 When ``FILE`` is a fragment, ``context`` resolves and projects the entry in
 every effective include context, retaining its physical source range while
 reporting its composed depth.  It prints one briefing only when all contexts
@@ -62,6 +66,9 @@ line when known, and resolved destination.  The inventory includes generated
 labels such as those from ``autosectionlabel``; ``context LABEL FILE`` resolves
 explicit internal labels in a known file.
 
+The inventory and exact lookup print ``Sphinx settings:`` before
+``runtime:``, then use the build directory for the query.
+
 ******
 REFS
 ******
@@ -73,6 +80,9 @@ project, including uses in its defining document.  Each invocation requires
 exactly one of ``FILE`` or ``--target LABEL``.  Both modes read the live Sphinx
 environment rather than ``objects.inv`` and require ``--sphinx-src`` through
 configuration or a global option.
+
+Both forms print ``Sphinx settings:`` before ``runtime:``, then use the build
+directory for the query.
 
 *********
 COMPARE

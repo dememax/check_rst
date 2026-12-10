@@ -49,6 +49,7 @@ from ._reports import (
     _format_references,
     _format_runtime,
     _format_section_comparison,
+    _format_sphinx_settings,
     _load_json_dump,
     _run_context_query,
     _runtime_metadata,
@@ -880,7 +881,7 @@ def _build_cli_parser() -> argparse.ArgumentParser:
             "Structure-only by default; --with-findings restores the complete validation report. "
             "Structure is always whole-document; validation ERRORs still make outline exit 1. When "
             "include contexts disagree or cannot be judged, outline also exits 1 rather than show one "
-            "context as authoritative."
+            "context as authoritative. Verified Sphinx mode writes to the build directory."
         ),
         epilog=_DOCUMENTATION_EPILOG,
     )
@@ -949,7 +950,8 @@ def _build_cli_parser() -> argparse.ArgumentParser:
         description=(
             "Reader role: with FILE, report its outgoing targets and incoming document-level references; "
             "with --target LABEL, report exact uses of that resolved Sphinx label across the project. "
-            "Uses the live Sphinx environment, never objects.inv. Requires --sphinx-src."
+            "Uses the live Sphinx environment, never objects.inv. Requires --sphinx-src. "
+            "Verified Sphinx mode writes to the build directory."
         ),
         epilog=_DOCUMENTATION_EPILOG,
     )
@@ -960,7 +962,10 @@ def _build_cli_parser() -> argparse.ArgumentParser:
     targets_p = sub.add_parser(
         "targets",
         help="list or locate valid Sphinx cross-reference targets",
-        description="Reader role: bounded project-wide :ref: labels and :doc: names from the live Sphinx registry.",
+        description=(
+            "Reader role: bounded project-wide :ref: labels and :doc: names from the live Sphinx registry. "
+            "Verified Sphinx mode writes to the build directory."
+        ),
         epilog=_DOCUMENTATION_EPILOG,
     )
     targets_p.add_argument("pattern", nargs="?", metavar="PATTERN", help="case-insensitive substring of name or title")
@@ -977,7 +982,7 @@ def _build_cli_parser() -> argparse.ArgumentParser:
             "Reader role: a pre-edit briefing for one exact entry — an explicit label, a stable id, "
             "a generated selector, or an exact title/term/caption/preview. Use this when the entry is known "
             "instead of searching raw markup. Never guesses among multiple exact matches, and refuses when "
-            "include contexts disagree or cannot be judged."
+            "include contexts disagree or cannot be judged. Verified Sphinx mode writes to the build directory."
         ),
         epilog=_DOCUMENTATION_EPILOG,
     )
@@ -1367,7 +1372,9 @@ def _run_git_comparison(args: argparse.Namespace, project_root: pathlib.Path) ->
     raise SystemExit(0)
 
 
-def _run_refs(args: argparse.Namespace, runtime_metadata: dict[str, Any]) -> NoReturn:
+def _run_refs(
+    args: argparse.Namespace, runtime_metadata: dict[str, Any], sphinx_settings: _SphinxSettings | None
+) -> NoReturn:
     """The refs command's self-contained body: one file's outgoing/incoming
     cross-references, always exactly one document, always its own
     throwaway Sphinx build unless --build-dir asks to keep it. Split out
@@ -1375,11 +1382,13 @@ def _run_refs(args: argparse.Namespace, runtime_metadata: dict[str, Any]) -> NoR
     already fully self-contained branch."""
     if args.sphinx_src is None:
         _require_verified_sphinx("refs")
+    assert sphinx_settings is not None
     if (args.refs is None) == (args.target is None):
         _cli_fail("refs requires exactly one of FILE or --target LABEL")
     if args.target is not None and not args.target.strip():
         _cli_fail("refs --target LABEL must not be empty")
     if args.target is not None:
+        print(_format_sphinx_settings(sphinx_settings))
         print(_format_runtime(runtime_metadata))
         keep_build = args.build_dir is not None
         build_dir = args.build_dir if keep_build else pathlib.Path(tempfile.mkdtemp(prefix="check_rst_"))
@@ -1405,6 +1414,7 @@ def _run_refs(args: argparse.Namespace, runtime_metadata: dict[str, Any]) -> NoR
     if not args.refs.resolve().is_relative_to(args.sphinx_src.resolve()):
         print(f"check_rst: {args.refs}: not part of --sphinx-src {args.sphinx_src}")
         sys.exit(1)
+    print(_format_sphinx_settings(sphinx_settings))
     print(_format_runtime(runtime_metadata))
     keep_build = args.build_dir is not None
     build_dir = args.build_dir if keep_build else pathlib.Path(tempfile.mkdtemp(prefix="check_rst_"))
@@ -1424,13 +1434,17 @@ def _run_refs(args: argparse.Namespace, runtime_metadata: dict[str, Any]) -> NoR
     sys.exit(0)
 
 
-def _run_targets(args: argparse.Namespace, runtime_metadata: dict[str, Any]) -> NoReturn:
+def _run_targets(
+    args: argparse.Namespace, runtime_metadata: dict[str, Any], sphinx_settings: _SphinxSettings | None
+) -> NoReturn:
     if args.sphinx_src is None:
         _require_verified_sphinx("targets")
+    assert sphinx_settings is not None
     if args.limit < 1:
         _cli_fail("targets --limit must be >= 1")
     if args.exact is not None and args.pattern is not None:
         _cli_fail("targets PATTERN and --exact NAME are incompatible")
+    print(_format_sphinx_settings(sphinx_settings))
     print(_format_runtime(runtime_metadata))
     keep_build = args.build_dir is not None
     build_dir = args.build_dir if keep_build else pathlib.Path(tempfile.mkdtemp(prefix="check_rst_targets_"))
@@ -1628,6 +1642,7 @@ def _require_verified_sphinx(option: str) -> NoReturn:
 def _main() -> None:
     parser = _build_cli_parser()
     args = parser.parse_args()
+    explicit_quiet = args.quiet
     _backfill_post_parse(args)
     explicit_sphinx_src = args.sphinx_src is not None
     explicit_build_dir = args.build_dir is not None
@@ -1804,7 +1819,15 @@ def _main() -> None:
             sys.exit(1)
 
     sphinx_settings: _SphinxSettings | None = None
-    if args.sphinx_src is not None and args.command in {"check", "fix", "diff"}:
+    if args.sphinx_src is not None and args.command in {
+        "check",
+        "fix",
+        "diff",
+        "outline",
+        "context",
+        "refs",
+        "targets",
+    }:
         # Report the resolved options without changing the paths used for the build.
         config_from_cli = args.config is not None or args.no_config
         sphinx_settings = {
@@ -1823,9 +1846,9 @@ def _main() -> None:
         }
 
     if args.command == "refs":
-        _run_refs(args, runtime_metadata)
+        _run_refs(args, runtime_metadata, sphinx_settings)
     if args.command == "targets":
-        _run_targets(args, runtime_metadata)
+        _run_targets(args, runtime_metadata, sphinx_settings)
 
     with _timing.PHASE_TIMINGS.phase(_timing.CONFIGURATION_DISCOVERY):
         files, whole_file, report_paths = _discover_and_validate_files(args, project_root)
@@ -1844,6 +1867,8 @@ def _main() -> None:
         and not args.no_adornments
         and files[0].resolve().is_relative_to(args.sphinx_src.resolve())
     ):
+        assert sphinx_settings is not None
+        print(_format_sphinx_settings(sphinx_settings))
         _run_prepared_context(args, loaded_config, files, project_root)
     # CR-43: check, full fix and full diff judge each file in its include
     # contexts, and check also judges a selected fragment's includers.
@@ -1956,7 +1981,7 @@ def _main() -> None:
             # config, and skipped by --no-config like the config itself.
             None if args.no_config else load_retained(loaded_config.root),
             report_paths=report_paths,
-            sphinx_settings=sphinx_settings,
+            sphinx_settings=None if args.command == "outline" and explicit_quiet else sphinx_settings,
         )
 
 

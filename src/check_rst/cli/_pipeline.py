@@ -1611,9 +1611,11 @@ def _run_check_pipeline(
     Always exits: JSON output exits directly; every other path falls
     through to the final summary line's sys.exit.
     """
+    # Outline's implicit structure-only quiet hides progress banners, but
+    # only explicit quiet suppresses its settings record at dispatch.
+    if sphinx_settings is not None and (not args.quiet or args.command == "outline"):
+        print(_format_sphinx_settings(sphinx_settings))
     if not args.quiet:
-        if sphinx_settings is not None:
-            print(_format_sphinx_settings(sphinx_settings))
         print(_format_runtime(runtime_metadata))
     if args.diff:
         # Emit before any patch, which can end with an unterminated hunk line.

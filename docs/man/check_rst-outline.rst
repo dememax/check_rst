@@ -37,6 +37,12 @@ to headings appear beside their sections; other internal labels appear as
 target metadata on the containing section.  They remain visible under
 ``--sections-only``.
 
+Verified Sphinx mode writes to the build directory.  The ``Sphinx settings:``
+line precedes the structure-only report or appears before ``runtime:`` with
+``--with-findings``.  It describes the settings for the whole command, even
+when every selected file uses heuristic structure.  Explicit ``--quiet`` hides
+the line, which otherwise counts toward ``--max-output-lines``.
+
 Every section line names its title style, the adornment character and its
 form, because reStructuredText reads the same character with and without an
 overline as two distinct styles.  The style token is the character followed

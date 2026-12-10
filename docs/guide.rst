@@ -1502,10 +1502,12 @@ compose.
 Outline output modes and status
 ---------------------------------
 
-Bare ``outline`` is structure-only: it implies ``--quiet`` and suppresses
-finding lines as a display filter, so the footer still counts findings, the
-exit status stays honest, and a hidden ERROR count is named with the option
-that shows it.  ``--with-findings`` restores the complete validation report.
+Bare ``outline`` shows structure and hides progress banners and finding
+lines.  A verified run still starts with ``Sphinx settings:``, which counts
+toward ``--max-output-lines``.  Explicit ``--quiet`` hides the settings line.
+The footer still counts findings, the exit status stays honest, and a hidden
+ERROR count is named with the option that shows it.  ``--with-findings``
+restores the complete validation report.
 For machine consumption use ``check --format=json``: the same model as one JSON
 object, with findings, stable section ids, and every entry's preview, kind, and
 dimension fields.  The exit-status contract is summarized under "What a reader
@@ -2628,14 +2630,17 @@ absolute path for ``--config``.  The ``--format=json`` model carries the same
 ``config`` object saying which file supplied which values.
 Its ``roles`` member records every declaration, its source and its matches.
 
-Full verified ``check``, ``fix`` and ``diff`` print a ``Sphinx settings:`` line
-before the ``runtime:`` line.  It shows the effective configuration file,
-Sphinx source and build directory, with the origin of each.  Paths beneath
-the working directory are shown relative to it, and other paths are
-absolute.  A temporary build is described as the default policy.
-``--quiet`` suppresses the text line.  Normal verified ``check --format=json``
-reports carry the same settings in the ``sphinx_settings`` member with
-absolute paths and the default build represented by a null path.
+In verified mode, full ``check``, ``fix`` and ``diff``, ``outline --with-findings``,
+``refs`` and ``targets`` print a ``Sphinx settings:`` line before ``runtime:``.
+Structure-only ``outline`` and verified ``context`` put it first in the report.
+The line shows the effective configuration file, Sphinx source and build
+directory, with the origin of each.  Paths beneath the working directory
+are relative to it, the working directory itself is ``.``, and other paths
+are absolute.  A temporary build is described as the default policy.
+Explicit ``--quiet`` suppresses the line on commands that accept it.
+Normal verified ``check --format=json`` reports carry the same settings in
+the ``sphinx_settings`` member with absolute paths and the default build
+represented by a null path.
 
 The JSON model also carries a schema version and structured runtime metadata.
 Normal verified output prints the corresponding concise
@@ -2783,6 +2788,11 @@ processes that name the same persistent build directory serialize their full
 verified cache use through ``.check_rst.lock``.  Sphinx writes environment and
 doctree pickles in place, so this covers both the build and later reads; use
 separate build directories when actual parallel Sphinx work is required.
+
+Verified ``outline``, ``context``, ``refs`` and ``targets`` can write to the build
+directory while answering a query.  Their ``Sphinx settings:`` line identifies
+the effective destination before cache use.  For ``outline``, those settings
+apply to the command even when every selected file uses heuristic structure.
 
 That lock protects the build directory's own cache artifacts, not arbitrary
 source files elsewhere in the project.  Resolving cross-references needs an
