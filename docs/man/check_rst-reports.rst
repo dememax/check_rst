@@ -88,6 +88,10 @@ configuration or a global option.
 Both forms print ``Sphinx settings:`` before ``runtime:``, then use the build
 directory for the query.
 
+A missing label exits 1.  If the name exactly matches a Sphinx document name,
+the diagnostic also suggests ``check_rst refs FILE`` for its incoming
+references, with a working-directory-relative path when possible.
+
 *********
 COMPARE
 *********

@@ -2252,6 +2252,11 @@ requires the written label name to match and resolve, so references to other
 labels in the same file are excluded.  Use ``targets --exact LABEL`` to
 locate the definition; use ``refs --target LABEL`` to find its users.
 
+A missing label still exits 1.  If its spelling exactly matches a Sphinx
+document name, the diagnostic suggests ``check_rst refs FILE`` to list the
+document's incoming references.  The suggested file path is relative to the
+working directory when it lies beneath it and absolute otherwise.
+
 =============================================
 compare: explain changes that already exist
 =============================================

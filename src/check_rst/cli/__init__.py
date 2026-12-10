@@ -11,6 +11,7 @@ import io
 import json
 import os
 import pathlib
+import shlex
 import shutil
 import sys
 import tempfile
@@ -1399,6 +1400,16 @@ def _run_refs(
                 target = labels.get(args.target.casefold())
                 if target is None:
                     print(f"check_rst: no Sphinx label {args.target!r}")
+                    if args.target in env.found_docs:
+                        path = pathlib.Path(os.path.abspath(env.doc2path(args.target)))
+                        cwd = pathlib.Path.cwd()
+                        operand = str(path.relative_to(cwd) if path.is_relative_to(cwd) else path)
+                        if operand.startswith("-"):
+                            operand = f"./{operand}"
+                        print(
+                            f"hint: list incoming references to the Sphinx document {args.target!r} "
+                            f"with check_rst refs {shlex.quote(operand)}"
+                        )
                     sys.exit(1)
                 print(f"References to {target.name} ({target.docname}#{target.anchor}):")
                 uses = find_target_references(env, target.name)
