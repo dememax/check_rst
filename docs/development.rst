@@ -637,9 +637,12 @@ The recorder requires a clean Git worktree and an artifact path that resolves
 outside it.  Generated corpora and Sphinx build directories exist only below a
 temporary directory.  Each subprocess exports its structural call counts
 and reader phase timings alongside wall, user and system time, peak RSS, exit
-status and a standard-output hash.  Phase accounting is enabled only by the
-benchmark subprocess.  It uses exclusive wall and process-CPU time for the
-stable ``configuration-discovery``, ``planning-facts``, ``include-universe``,
+status and a standard-output hash.  For hashing and both the repetition and
+cold/warm output comparisons, the recorder replaces the run's build directory
+in the reader's ``Sphinx settings:`` line with ``<build-dir>``.
+Phase accounting is enabled only by the benchmark subprocess.  It uses
+exclusive wall and process-CPU time for the stable
+``configuration-discovery``, ``planning-facts``, ``include-universe``,
 ``verified-environment``, ``doctree-relationships`` and ``query-formatting``
 phases, plus an inclusive command total.  Heuristic readers omit phases they
 do not run instead of recording zero.  Repetitions that disagree on exit

@@ -540,6 +540,21 @@ def _pytest_counts(stdout: bytes) -> dict[str, int]:
     return counts
 
 
+def _normalize_reader_stdout(stdout: bytes, cwd: pathlib.Path, build_dir: pathlib.Path) -> bytes:
+    line, newline, body = stdout.partition(b"\n")
+    if not line.startswith(b"Sphinx settings: config="):
+        return stdout
+
+    # Match the CLI's working-directory coordinates and only its final settings field.
+    cwd = cwd.resolve()
+    absolute = pathlib.Path(os.path.abspath(cwd / build_dir))
+    shown = absolute.relative_to(cwd) if absolute.is_relative_to(cwd) else absolute
+    field = b", build-dir=" + os.fsencode(shown) + b" (CLI)"
+    if not line.endswith(field):
+        return stdout
+    return line.removesuffix(field) + b", build-dir=<build-dir> (CLI)" + newline + body
+
+
 def _record_one(
     scenario: Scenario,
     repetitions: int,
@@ -557,13 +572,16 @@ def _record_one(
     results: list[RunResult] = []
     for repetition in range(1, repetitions + 1):
         build_dir = scenario_root / f"cold-build-{repetition:03d}" if scenario.build_mode == "cold" else warm_build
-        results.append(
-            runner(
-                _command_for(scenario, build_dir),
-                scenario.cwd,
-                scenario_root / f"counts-{repetition:03d}.json",
-            )
+        result = runner(
+            _command_for(scenario, build_dir),
+            scenario.cwd,
+            scenario_root / f"counts-{repetition:03d}.json",
         )
+        if build_dir is not None:
+            result = dataclasses.replace(
+                result, stdout=_normalize_reader_stdout(result.stdout, scenario.cwd, build_dir)
+            )
+        results.append(result)
     _verify_repetitions(scenario, results)
     stdout_hash = hashlib.sha256(results[0].stdout).hexdigest()
     record: dict[str, object] = {
