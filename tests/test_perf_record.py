@@ -309,6 +309,133 @@ def test_repetition_disagreement_is_an_error(tmp_path: Path, difference: str, me
         )
 
 
+def _verified_scenario(module: ModuleType, cwd: Path, mode: str) -> object:
+    return module.Scenario(
+        name=f"verified-{mode}",
+        command=("--no-config", "--sphinx-src", ".", "--build-dir", "{build_dir}", "context", "Small target"),
+        cwd=cwd,
+        parameters={"command": "context", "mode": f"verified-{mode}"},
+        build_mode=mode,
+    )
+
+
+_SETTINGS_PREFIX = "Sphinx settings: config=disabled (CLI), sphinx-src=. (CLI), build-dir="
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("relative", "repetitions"),
+    [
+        pytest.param(False, 2, id="absolute-repetitions"),
+        pytest.param(True, 2, id="relative-repetitions"),
+        pytest.param(False, 1, id="cold-warm-agreement"),
+    ],
+)
+def test_recorder_normalizes_verified_build_directory(tmp_path: Path, relative: bool, repetitions: int) -> None:
+    module = _module()
+    project = tmp_path / "project"
+    project.mkdir()
+    run_root = (project if relative else tmp_path) / "runs"
+
+    def runner(command: tuple[str, ...], cwd: Path, _counts: Path) -> _RunResultLike:
+        build_dir = Path(command[command.index("--build-dir") + 1])
+        shown = build_dir.relative_to(cwd) if relative else build_dir
+        return _result(module, stdout=f"{_SETTINGS_PREFIX}{shown} (CLI)\ncontext body\n".encode())
+
+    artifact = module.record_scenarios(
+        artifact_path=tmp_path / "performance.json",
+        host=_host(module),
+        commit="4" * 40,
+        check_rst_version="0.7.6",
+        scenarios=[_verified_scenario(module, project, mode) for mode in ("cold", "warm")],
+        repetitions=repetitions,
+        replace=False,
+        temporary_root=run_root,
+        runner=runner,
+    )
+    cold, warm = artifact["records"]
+    assert cold["verified_cold_warm_output_agreement"] is True
+    assert warm["verified_cold_warm_output_agreement"] is True
+    expected_hash = hashlib.sha256(f"{_SETTINGS_PREFIX}<build-dir> (CLI)\ncontext body\n".encode()).hexdigest()
+    for record in (cold, warm):
+        assert [measurement["stdout_sha256"] for measurement in record["measurements"]] == [expected_hash] * repetitions
+
+
+@pytest.mark.integration
+def test_build_directory_text_elsewhere_still_disagrees(tmp_path: Path) -> None:
+    module = _module()
+    project = tmp_path / "project"
+    project.mkdir()
+
+    def runner(command: tuple[str, ...], _cwd: Path, _counts: Path) -> _RunResultLike:
+        build_dir = command[command.index("--build-dir") + 1]
+        return _result(
+            module, stdout=f"{_SETTINGS_PREFIX}{build_dir} (CLI)\nbody: build-dir={build_dir} (CLI)\n".encode()
+        )
+
+    with pytest.raises(module.RecorderError, match=r"^verified-cold: repetitions disagree on stdout hash$"):
+        module.record_scenarios(
+            artifact_path=tmp_path / "performance.json",
+            host=_host(module),
+            commit="4" * 40,
+            check_rst_version="0.7.6",
+            scenarios=[_verified_scenario(module, project, "cold")],
+            repetitions=2,
+            replace=False,
+            temporary_root=tmp_path / "runs",
+            runner=runner,
+        )
+
+
+@pytest.mark.integration
+def test_heuristic_output_is_hashed_verbatim(tmp_path: Path) -> None:
+    module = _module()
+    stdout = f"{_SETTINGS_PREFIX}/tmp/example-build (CLI)\ncontext body\n".encode()
+    artifact = module.record_scenarios(
+        artifact_path=tmp_path / "performance.json",
+        host=_host(module),
+        commit="4" * 40,
+        check_rst_version="0.7.6",
+        scenarios=[_scenario(module, tmp_path)],
+        repetitions=2,
+        replace=False,
+        temporary_root=tmp_path / "runs",
+        runner=lambda *_args: _result(module, stdout=stdout),
+    )
+    [record] = artifact["records"]
+    assert record["verified_cold_warm_output_agreement"] is None
+    assert [measurement["stdout_sha256"] for measurement in record["measurements"]] == [
+        hashlib.sha256(stdout).hexdigest()
+    ] * 2
+
+
+@pytest.mark.integration
+def test_real_verified_reader_repetitions_and_cold_warm_outputs_agree(tmp_path: Path) -> None:
+    from tools.perf_corpus import CorpusSize, generate_project
+
+    module = _module()
+    project = generate_project(tmp_path / "project", CorpusSize(0, 1, 2))
+    scenarios = module._generated_scenarios({"small": project, "large": project})
+    names = {f"generated-small-small-context-verified-{mode}-toctree" for mode in ("cold", "warm")}
+    artifact = module.record_scenarios(
+        artifact_path=tmp_path / "performance.json",
+        host=_host(module),
+        commit="4" * 40,
+        check_rst_version="0.7.6",
+        scenarios=[scenario for scenario in scenarios if scenario.name in names],
+        repetitions=2,
+        replace=False,
+        temporary_root=tmp_path / "runs",
+        runner=module._run_command,
+    )
+    cold, warm = artifact["records"]
+    for record in (cold, warm):
+        assert [measurement["exit_status"] for measurement in record["measurements"]] == [0, 0]
+        first, second = record["measurements"]
+        assert first["stdout_sha256"] == second["stdout_sha256"]
+        assert record["verified_cold_warm_output_agreement"] is True
+
+
 @pytest.mark.integration
 def test_dirty_worktree_is_refused_before_dry_run(
     tmp_git_repo: Path,
