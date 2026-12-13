@@ -594,7 +594,7 @@ dependencies::
        --editable '/path/to/check_rst[dev]' pytest==9.1.1
    ~/opt/check_rst-ubuntu/bin/python -m pip check
 
-Ruff is not installed into this environment.  Use the system Ruff 0.17.3
+Ruff is not installed into this environment.  Use the system Ruff 0.17.7
 executable pinned by ``[tool.ruff].required-version`` in ``pyproject.toml``.
 
 For development, install the checkout in editable mode::
