@@ -182,6 +182,22 @@ The following capabilities are implemented and protected by tests:
   unsupported Sphinx runtime before loading the project.  The CLI and JSON
   contract version remains 2.
 
+* 0.7.7 (2026-12-13): bare filename warnings match whole tokens and resolve
+  qualified mentions to registered Sphinx documents, including from included
+  source.  Git-scoped reports advise on fixable findings outside changed
+  lines, fast-fix details put counts first, and verbose checks show finding
+  codes.  Bare text paths are relative to the worktree.
+
+  Verified reports and readers show effective Sphinx settings, and verified
+  check JSON adds their paths and origins.  Reader help describes build
+  directory writes.  Failed context and reference lookups offer more specific
+  hints, and configuration reports distinguish a loaded file that supplied no
+  values.
+
+  The knowledge-base companion and workflow documentation distinguish the
+  installed consumer command from contributor self-validation.  The CLI and
+  JSON contract version remains 2.
+
 ==================
 Agreed next work
 ==================
