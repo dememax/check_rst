@@ -282,6 +282,123 @@ def test_html_title_enforcement_preserves_conf_py_custom_tags(tmp_path: Path) ->
     assert "Tagged title" in findings[0].text
 
 
+@pytest.fixture
+def html_conditional_env(tmp_path: Path) -> sphinx.environment.BuildEnvironment:
+    (tmp_path / "conf.py").write_text(
+        'project = "test"\nextensions = ["sphinx.ext.ifconfig"]\nrelease = "testing"\ntags.add("edition")\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "fragment.inc").write_text("Included paragraph.\n", encoding="utf-8")
+    (tmp_path / "index.rst").write_text(
+        textwrap.dedent("""\
+            #######
+            Index
+            #######
+
+            .. include:: fragment.inc
+
+            .. only:: html
+
+               ############
+               HTML title
+               ############
+
+            .. only:: latex
+
+               #############
+               LaTeX title
+               #############
+
+            .. only:: edition
+
+               ##############
+               Edition title
+               ##############
+
+            .. ifconfig:: builder == 'html' and release == 'testing'
+
+               ############
+               Testing title
+               ############
+
+            .. ifconfig:: release == 'stable'
+
+               ############
+               Stable title
+               ############
+
+            .. ifconfig:: missing_option
+
+               ############
+               Invalid title
+               ############
+            """),
+        encoding="utf-8",
+    )
+    env, _warnings = _sphinx._build_sphinx_env(tmp_path, tmp_path / "_build")
+    return env
+
+
+@pytest.mark.integration
+def test_html_title_proof_loads_once_without_copying_environment(
+    html_conditional_env: sphinx.environment.BuildEnvironment, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = html_conditional_env
+    get_doctree = env.get_doctree
+    getstate = type(env).__getstate__
+    loaded: list[str] = []
+    environment_copies = 0
+
+    def counted_load(docname: str) -> docutils.nodes.document:
+        loaded.append(docname)
+        return get_doctree(docname)
+
+    def counted_getstate(instance: sphinx.environment.BuildEnvironment) -> dict[str, object]:
+        nonlocal environment_copies
+        if instance is env:
+            environment_copies += 1
+        return getstate(instance)
+
+    monkeypatch.setattr(env, "get_doctree", counted_load)
+    monkeypatch.setattr(type(env), "__getstate__", counted_getstate)
+
+    _sphinx.resolve_html_structure(env, "index")
+
+    assert loaded == ["index"]
+    assert environment_copies == 0
+
+
+@pytest.mark.integration
+def test_html_title_proof_resolves_conditions_on_an_isolated_tree(
+    html_conditional_env: sphinx.environment.BuildEnvironment,
+) -> None:
+    from docutils import nodes
+    from sphinx.addnodes import only
+    from sphinx.ext.ifconfig import ifconfig
+
+    env = html_conditional_env
+    stored = env.get_doctree("index").pformat()
+    proof = _sphinx.resolve_html_structure(env, "index")
+    raw = env.get_doctree("index")
+
+    assert len(list(raw.findall(only))) == 3
+    assert len(list(raw.findall(ifconfig))) == 3
+    assert raw.pformat() == stored
+    assert list(proof.findall(only)) == []
+    assert list(proof.findall(ifconfig)) == []
+    assert [title.astext() for title in proof.findall(nodes.title)] == [
+        "Index",
+        "Testing title",
+        "HTML title",
+        "Edition title",
+    ]
+    assert len(list(proof.findall(_composition.is_include_marker))) == 1
+
+    next(proof.findall(nodes.title))[0] = nodes.Text("Mutated title")
+    assert raw.pformat() == stored
+    assert env.get_doctree("index").pformat() == stored
+
+
 @pytest.mark.integration
 def test_verified_cli_checks_source_read_effective_titles(
     tmp_path: Path,
