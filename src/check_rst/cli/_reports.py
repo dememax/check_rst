@@ -1156,7 +1156,21 @@ def _run_context_query(
                     root_transformed=_source_was_transformed(env, local_docname),
                 )
                 sphinx_findings.extend(_findings_from_sphinx_output(warning_text, [path], project_root))
-                sphinx_findings.extend(check_bare_filenames(env, local_docname, document))
+                filename_check_inputs = None
+                env_source_root = pathlib.Path(env.srcdir)
+                if (
+                    sphinx_src.resolve() == env_source_root
+                    and verified_composition.root_transformed == _source_was_transformed(env, local_docname)
+                ):
+                    filename_check_inputs = verified_tree, verified_composition
+                sphinx_findings.extend(
+                    check_bare_filenames(
+                        env,
+                        local_docname,
+                        document,
+                        doctree_and_composition=filename_check_inputs,
+                    )
+                )
                 sphinx_findings.extend(check_multiple_toctree_parents(env, [path]))
 
         standalone_outline = outline

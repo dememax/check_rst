@@ -1479,6 +1479,8 @@ def check_bare_filenames(
     env: sphinx.environment.BuildEnvironment,
     docname: str,
     doc: Document,
+    *,
+    doctree_and_composition: tuple[docutils.nodes.document, CompositionIndex] | None = None,
 ) -> list[Finding]:
     """Flag a real local filename mentioned without reader-facing integration.
 
@@ -1519,6 +1521,9 @@ def check_bare_filenames(
     auto-fixable. Also widens the skip-set with reference/pending_xref
     (via _has_non_prose_ancestor's extra_types) so a filename already
     inside a real cross-reference is never flagged as a MISSING one.
+
+    A caller may supply the parser-effective tree and its node-keyed index
+    together when the document, source root and transformation fact match.
     """
     by_basename: dict[str, list[str]] = {}
     for d in env.found_docs:
@@ -1531,18 +1536,20 @@ def check_bare_filenames(
     # nodes remain distinguishable from prose.  The fallback keeps this
     # checker usable with the deliberately minimal environment doubles in
     # unit tests and by direct library callers.
-    get_doctree = getattr(env, "get_doctree", None)
-    sphinx_doctree = get_doctree(docname) if callable(get_doctree) else doc.doctree
-    composition = (
-        CompositionIndex(
-            sphinx_doctree,
-            doc.path,
-            pathlib.Path(env.srcdir),
-            root_transformed=_source_was_transformed(env, docname),
-        )
-        if callable(get_doctree)
-        else doc.composition
-    )
+    if doctree_and_composition is not None:
+        sphinx_doctree, composition = doctree_and_composition
+    else:
+        get_doctree = getattr(env, "get_doctree", None)
+        if callable(get_doctree):
+            sphinx_doctree = get_doctree(docname)
+            composition = CompositionIndex(
+                sphinx_doctree,
+                doc.path,
+                pathlib.Path(env.srcdir),
+                root_transformed=_source_was_transformed(env, docname),
+            )
+        else:
+            sphinx_doctree, composition = doc.doctree, doc.composition
     integrated_assets = _integrated_local_assets(env, docname, doc, sphinx_doctree)
     for text_node in sphinx_doctree.findall(docutils.nodes.Text):
         if _has_non_prose_ancestor(
