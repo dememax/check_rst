@@ -2849,14 +2849,14 @@ def test_non_nested_table_preview_preserves_docutils_system_message_text(tmp_pat
     path.write_text(f"{border}\n| {content} |\n{border}\n", encoding="utf-8")
     document = _document.Document(path)
     table = next(document.doctree.findall(docutils.nodes.table))
-    expected = _document._outline_preview(
-        " ".join(cell.astext() for row in table.findall(docutils.nodes.row) for cell in row.children)
-    )
+    message = next(table.findall(docutils.nodes.system_message)).astext()
+    cell_text = " ".join(cell.astext() for row in table.findall(docutils.nodes.row) for cell in row.children)
 
     entry = _document.find_tables(path, document)[0]
 
-    assert expected.startswith(f"{path}:2:")
-    assert entry.preview == expected
+    assert 'No directive entry for "unknown"' in message
+    assert cell_text.startswith(message)
+    assert entry.preview == _document._outline_preview(cell_text)
 
 
 @pytest.mark.unit

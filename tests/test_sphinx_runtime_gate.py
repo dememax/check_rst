@@ -181,12 +181,20 @@ def test_verified_readers_refuse_sphinx_version(
 
 
 @pytest.mark.integration
-def test_default_heuristic_check_does_not_import_sphinx(
-    sphinx_project: Path, sphinx_imports: list[str], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    "command",
+    [
+        pytest.param(("--no-config", "check"), id="heuristic-check"),
+        pytest.param(("--config", "gate.toml", "fix", "--fast"), id="fix-fast"),
+        pytest.param(("--config", "gate.toml", "diff", "--fast"), id="diff-fast"),
+    ],
+)
+def test_heuristic_check_and_fast_commands_do_not_import_sphinx(
+    sphinx_project: Path, sphinx_imports: list[str], monkeypatch: pytest.MonkeyPatch, command: tuple[str, ...]
 ) -> None:
     monkeypatch.setattr(sphinx, "version_info", (9, 1, 1, "final", 0))
 
-    assert _invoke(monkeypatch, "--no-config", "check", "index.rst") == 0
+    assert _invoke(monkeypatch, *command, "index.rst") == 0
     assert sphinx_imports == []
     assert not (sphinx_project / "conf-ran").exists()
 

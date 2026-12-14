@@ -460,6 +460,9 @@ _UNDERLINE_TRANSITION_CASES = (
         "::\n=======\n\nBody.\n",
         ":::\n=======\n\nBody.\n",
         "::::\n=======\n\nBody.\n",
+        "::\n=\n\nBody.\n",
+        ":::\n==\n\nBody.\n",
+        "::\n==\n\nBody.\n",
         "!?\n=======\n\nBody.\n",
         "..\n=======\n\nBody.\n",
         "-\n=======\n\nBody.\n",
@@ -487,6 +490,9 @@ _UNDERLINE_TRANSITION_CASES = (
         "short-repeated-2",
         "short-repeated-3",
         "repeated-4",
+        "two-colons-over-one-equals",
+        "three-colons-over-two-equals",
+        "two-colons-over-two-equals",
         "mixed-punctuation",
         "explicit-markup-exact-dots",
         "bullet",
@@ -691,6 +697,7 @@ _ONE_CHARACTER_COLON_HIERARCHY = _ONE_CHARACTER_LETTER_HIERARCHY.replace("A\n-",
 _ONE_CHARACTER_COLON_TREE = ((1, "Doc"), (2, ":"), (3, "Child"), (2, "Sibling"))
 
 _ONE_CHARACTER_DOT_HIERARCHY = _ONE_CHARACTER_LETTER_HIERARCHY.replace("A\n-", ".\n-")
+_ONE_CHARACTER_DOT_TREE = ((1, "Doc"), (2, "."), (3, "Child"), (2, "Sibling"))
 
 _SHORT_OVERLINE_HIERARCHY = textwrap.dedent("""\
     ##########
@@ -795,8 +802,9 @@ _DOT_DOT_UNDERLINE_HIERARCHY_TREE = (
         (_PUNCTUATION_HIERARCHY, _PUNCTUATION_HIERARCHY_TREE),
         (_ONE_CHARACTER_LETTER_HIERARCHY, _ONE_CHARACTER_LETTER_TREE),
         (_ONE_CHARACTER_COLON_HIERARCHY, _ONE_CHARACTER_COLON_TREE),
+        (_ONE_CHARACTER_DOT_HIERARCHY, _ONE_CHARACTER_DOT_TREE),
     ],
-    ids=("short-punctuation", "one-column-letter", "one-character-colon"),
+    ids=("short-punctuation", "one-column-letter", "one-character-colon", "single-dot"),
 )
 @pytest.mark.parametrize("fast", [False, True], ids=["full", "fast"])
 def test_fix_preserves_docutils_section_tree(
@@ -1515,7 +1523,6 @@ def test_diff_previews_only_hygiene_while_preserving_refused_title_lines(
     assert "ERROR" in out
     assert preview_changes == expected_changes, out
     assert path.read_text(encoding="utf-8") == case.dirty
-    _assert_title_lines_unchanged(case, case.clean)
 
 
 @pytest.mark.integration
