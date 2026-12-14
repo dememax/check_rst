@@ -377,6 +377,130 @@ def test_verified_outline_settings_count_toward_output_budget(reader_project: Pa
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("bounded", [False, True], ids=["filtered", "bounded"])
+def test_verified_outline_counts_nested_entries_after_display_filters(tmp_path: Path, bounded: bool) -> None:
+    (tmp_path / "conf.py").write_text('project = "Synthetic"\nexclude_patterns = ["_build"]\n', encoding="utf-8")
+    (tmp_path / "index.rst").write_text(
+        textwrap.dedent("""\
+            #######
+            Index
+            #######
+
+            .. toctree::
+
+               child
+
+            ***************
+            First chapter
+            ***************
+
+            .. include:: part.inc
+
+            ****************
+            Second chapter
+            ****************
+
+            .. include:: part.inc
+            """),
+        encoding="utf-8",
+    )
+    (tmp_path / "child.rst").write_text(
+        "#######\nChild\n#######\n\nA long enough child.\n\nIts line range overlaps the toctree.\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "part.inc").write_text(
+        textwrap.dedent("""\
+            ==========
+            Included
+            ==========
+
+            --------
+            Nested
+            --------
+
+            .. code-block:: text
+
+               Example.
+
+            Quotation:
+
+               Quoted text.
+
+            .. list-table::
+
+               * - Cell
+
+            .. note::
+
+               A remark.
+
+            .. A comment.
+
+            * A bullet.
+
+            Term
+               Definition.
+            """),
+        encoding="utf-8",
+    )
+    budget = ("--max-output-lines", "10") if bounded else ()
+    result = _run_cli(
+        tmp_path,
+        "--no-config",
+        "--sphinx-src",
+        ".",
+        "--build-dir",
+        "_build",
+        "outline",
+        "--verbose",
+        "--word-samples",
+        "0",
+        "--sections-only",
+        "--outline-depth",
+        "3",
+        *budget,
+        "index.rst",
+        env_overrides={"PYTHONIOENCODING": "utf-8"},
+    )
+
+    # Each included heading counts only its own instance, even though both
+    # have the same displayed filename and range. The child has no counts.
+    included = (
+        "          part.inc:1-30:=o Included "
+        "[1 subsection, 1 code block, 1 blockquote, 1 table, 1 admonition, 1 comment, 2 lists]\n"
+    )
+    expected = (
+        "Sphinx settings: config=disabled (CLI), sphinx-src=. (CLI), build-dir=_build (CLI)\n"
+        "Outline: index.rst\n"
+        "  levels: 1 '#o' (1), 2 '*o' (2), 3 '=o' (2), 4 '-o' (2), 7 sections total; next free section char: '^'\n"
+        "  blocks: 2 code blocks, 2 blockquotes, 2 tables, 2 admonitions, 2 comments, 4 lists, 1 toctree, 2 includes\n"
+        "  1-19:#o Index [2 subsections, 1 toctree]\n"
+        "          child:1-7:#o Child\n"
+        "      9-13:*o First chapter [1 subsection]\n"
+        f"{included}"
+    )
+    status = (
+        "check_rst: 1 file(s) checked, 0 error(s), 0 warning(s), "
+        "189 char(s) (= bytes, 24 distinct, 5 once), 10 space(s) (5%)\n"
+    )
+    if bounded:
+        expected += (
+            "check_rst: output limited — 8 of 13 detail line(s) shown, 5 skipped (3 outline); "
+            f"full output requires 15 lines\n{status}"
+        )
+    else:
+        expected += (
+            f"      15-19:*o Second chapter [1 subsection]\n{included}"
+            "  (21 entries hidden — --outline-depth 3, --sections-only)\n"
+            f"{status}"
+            "lines: 19 total (6 empty, 32%), length min/avg/max 5/13/21 chars (= bytes)\n"
+            "words: 20 total, 12 distinct (5 once), length min/avg/max 2/8/16\n"
+        )
+    assert (result.returncode, result.stderr) == (0, "")
+    assert result.stdout.encode("utf-8", errors="surrogateescape") == expected.encode("utf-8")
+
+
+@pytest.mark.integration
 def test_verified_check_keeps_nested_code_role_warning(tmp_path: Path) -> None:
     (tmp_path / "conf.py").write_text(
         'project = "nested-code-check"\nroot_doc = "index"\n',

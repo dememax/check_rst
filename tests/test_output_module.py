@@ -16,6 +16,7 @@ from check_rst import cli
 from check_rst.cli import _helpers, _output, _types
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
 
@@ -77,6 +78,56 @@ def test_outline_levels_legend_reports_when_every_section_char_is_used(
 
     legend = capsys.readouterr().out.splitlines()[0]
     assert legend.endswith(f"{len(_helpers.HIERARCHY)} sections total; no free section char")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("sections", [16, 64])
+def test_outline_nested_counts_bound_full_entry_visits(sections: int, capsys: pytest.CaptureFixture[str]) -> None:
+    class CountedEntries(list[_types.MergedEntry]):
+        visits = 0
+
+        def __iter__(self) -> Iterator[_types.MergedEntry]:
+            for entry in super().__iter__():
+                self.visits += 1
+                yield entry
+
+    entries = CountedEntries()
+    for lineno in range(1, sections * 2, 2):
+        entries.extend(
+            (
+                _types.OutlineEntry(lineno, 1, "#", f"Section {lineno}", end=lineno + 1, form="o"),
+                _types.CommentEntry(lineno + 1, 2, "Comment.", False),
+            )
+        )
+
+    _output._print_outline_entries(entries, None, False)
+
+    assert capsys.readouterr().out.count("[1 comment]") == sections
+    assert entries.visits <= 2 * len(entries)
+
+
+@pytest.mark.unit
+def test_outline_nested_counts_keep_inclusive_ranges_and_repeated_entries(capsys: pytest.CaptureFixture[str]) -> None:
+    coincident = _types.CommentEntry(4, 2, "Repeated.", False)
+    entries: list[_types.MergedEntry] = [
+        _types.OutlineEntry(0, 1, "?", "Unlocated"),
+        _types.CommentEntry(0, 2, "Unlocated too.", False),
+        _types.OutlineEntry(4, 1, "#", "Single line", end=1, form="o"),
+        coincident,
+        coincident,
+        _types.ToctreeEntry(4, 2, cycle="other", docname="other"),
+        _types.CommentEntry(5, 2, "Outside.", False),
+    ]
+
+    _output._print_outline_entries(entries, None, True, sections_only=True)
+
+    assert capsys.readouterr().out == (
+        "  levels: 1 'n'/'#o' (2), 2 sections total; next free section char: unknown (1 section with an unproven style)\n"
+        "  blocks: 4 comments, 1 toctree cycle\n"
+        "  0:n Unlocated [1 comment]\n"
+        "  4:#o Single line [2 comments, 1 toctree]\n"
+        "  (5 entries hidden — --sections-only)\n"
+    )
 
 
 @pytest.mark.unit
