@@ -881,7 +881,7 @@ def _build_cli_parser() -> argparse.ArgumentParser:
             "Reader role: this file's section tree and complete physical ranges, navigable without a linear read. "
             "Structure-only by default; --with-findings restores the complete validation report. "
             "Structure is always whole-document; validation ERRORs still make outline exit 1. "
-            "It refuses if include contexts disagree or cannot be judged (exit 1). "
+            "Outline exits 1 if include contexts disagree or cannot be judged. "
             "Verified Sphinx mode writes to the build directory."
         ),
         epilog=_DOCUMENTATION_EPILOG,

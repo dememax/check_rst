@@ -394,7 +394,7 @@ def check_directives(
             # shows its own text, the mistyped-directive warning shows the
             # actual name); bold was the inconsistent one, printing the
             # same placeholder for every occurrence.
-            text = node.astext()
+            text = " ".join(node.astext().split())
             if len(text) > _BOLD_PREVIEW_LEN:
                 text = text[:_BOLD_PREVIEW_LEN] + "…"
             # The rationale ("AI documents often use...") is NOT repeated
@@ -415,7 +415,7 @@ def check_directives(
                     warn(node, FindingCode.PSEUDO_HEADING_STANDALONE_BOLD, f"standalone bold line {text!r}")
             elif parent.children[0] is node:
                 if verbose:
-                    rest = "".join(c.astext() for c in parent.children[1:]).strip()
+                    rest = " ".join("".join(c.astext() for c in parent.children[1:]).split())
                     if len(rest) > _BOLD_PREVIEW_LEN:
                         rest = rest[:_BOLD_PREVIEW_LEN] + "…"
                     warn(

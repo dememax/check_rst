@@ -728,6 +728,7 @@ def hierarchy_findings(lines: list[str], ranges: list[tuple[int, int]] | None) -
     # The same parser-free remap fix applies (CR-29).
     remap = _compute_hierarchy_remap(lines)
     findings: list[Finding] = []
+    punctuation_reason = "Structural fixes for this file are refused because of a short punctuation title"
 
     warned: set[str] = set()
     for style, lineno, depth in _established_style_depths(lines):
@@ -758,8 +759,7 @@ def hierarchy_findings(lines: list[str], ranges: list[tuple[int, int]] | None) -
                 if punctuation_refused:
                     text = (
                         f"underline-only {char!r} titles are this document's level {depth}, but the "
-                        f"hierarchy's level-{depth} style is {char!r} with an overline; adding that overline "
-                        "would hide a short punctuation title, so structural fixes for this file are refused"
+                        f"hierarchy's level-{depth} style is {char!r} with an overline. {punctuation_reason}"
                     )
                 else:
                     text = (
@@ -769,12 +769,11 @@ def hierarchy_findings(lines: list[str], ranges: list[tuple[int, int]] | None) -
                     )
             else:
                 if punctuation_refused:
-                    overline = " and add an overline" if not style[1] and target[1] else ""
+                    overline = " and adding an overline" if not style[1] and target[1] else ""
                     text = (
                         f"adornment {char!r} is this document's level {depth}, but hierarchy level {depth} "
-                        f"is {target[0]!r} — established nesting depth must follow the hierarchy from '#' down; "
-                        f"remapping {char!r} to {target[0]!r}{overline} would hide a short punctuation title, "
-                        "so structural fixes for this file are refused"
+                        f"is {target[0]!r} — established nesting depth must follow the hierarchy from '#' down. "
+                        f"This requires remapping {char!r} to {target[0]!r}{overline}. {punctuation_reason}"
                     )
                 else:
                     text = (
