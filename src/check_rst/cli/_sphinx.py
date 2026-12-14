@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import collections
 import contextlib
-import copy
 import dataclasses
 import difflib
 import fcntl
@@ -560,14 +559,14 @@ def resolve_html_structure(
     env: sphinx.environment.BuildEnvironment,
     docname: str,
 ) -> docutils.nodes.document:
-    """Return a copy with standard conditions resolved as Phase 3 HTML sees them.
+    """Return a fresh doctree with conditions resolved as Phase 3 HTML sees them.
 
     The environment stores the parser-effective doctree, before ``only`` and
     ``ifconfig`` are applied.  That representation is correct for outline
     honesty, but it cannot prove a single-title violation: a peer section in a
     false branch does not exist in the HTML integrity build.  Resolve exactly
-    Sphinx's two standard conditional containers on a copy, preserving the
-    stored tree and its include provenance markers.
+    Sphinx's two standard conditional containers on a fresh load, preserving
+    the stored tree and its include provenance markers.
 
     Verified mode already executes trusted ``conf.py`` and extensions.
     Evaluating ``ifconfig`` here has the same trust boundary and namespace as
@@ -579,7 +578,9 @@ def resolve_html_structure(
     from sphinx.util.nodes import process_only_nodes
     from sphinx.util.tags import Tags
 
-    tree = copy.deepcopy(env.get_doctree(docname))
+    # Sphinx caches the pickle bytes and loads a private tree on every call.
+    # Its settings refer to the live environment, which this proof only reads.
+    tree = env.get_doctree(docname)
     configured_tags = {
         tag
         for tag in env._app.tags
