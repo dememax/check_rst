@@ -2022,6 +2022,66 @@ def test_cli_context_no_exact_match_reports_only_unique_prefix(
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    ("query", "suggestions"),
+    [
+        pytest.param(
+            "cache config",
+            (
+                "closest candidates:",
+                '  index:Cache conifg — section "Cache conifg" (*o) — 23-27',
+                '  index:Local Cache config — section "Local Cache config" (*o) — 11-15',
+                '  index:Cache configuration — section "Cache configuration" (*o) — 17-21',
+            ),
+            id="top-three",
+        ),
+        pytest.param(
+            "Cache config",
+            (
+                'unique prefix match: index:Cache configuration — section "Cache configuration" (*o) — 17-21',
+                "closest candidates:",
+                '  index:Cache conifg — section "Cache conifg" (*o) — 23-27',
+                '  index:Local Cache config — section "Local Cache config" (*o) — 11-15',
+            ),
+            id="prefix-without-backfill",
+        ),
+    ],
+)
+def test_verified_context_no_exact_match_caps_ranked_candidates(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    query: str,
+    suggestions: tuple[str, ...],
+) -> None:
+    (tmp_path / "conf.py").write_text('project = "Synthetic"\n', encoding="utf-8")
+    sections = []
+    # Cache conformance scores above the cutoff for both queries, in fourth place.
+    for title in ("Cache format", "Local Cache config", "Cache configuration", "Cache conifg", "Cache conformance"):
+        adornment = "*" * (len(title) + 2)
+        sections.append(f"{adornment}\n{title}\n{adornment}\n\nBody.\n")
+    (tmp_path / "index.rst").write_text("#######\nIndex\n#######\n\n" + "\n".join(sections), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["check_rst", "--no-config", "--sphinx-src", ".", "--build-dir", "_build", "context", query, "index.rst"],
+    )
+
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+
+    assert exc.value.code == 1
+    expected_lines = (
+        "Sphinx settings: config=disabled (CLI), sphinx-src=. (CLI), build-dir=_build (CLI)",
+        f"check_rst: index.rst: no exact entry match for {query!r}",
+        "hint: inspect selectors with outline index.rst",
+        *suggestions,
+    )
+    assert capsys.readouterr() == ("\n".join(expected_lines) + "\n", "")
+
+
+@pytest.mark.integration
 def test_cli_context_no_exact_match_omits_hint_without_any_close_candidate(
     rst_repo: Path,
     monkeypatch: pytest.MonkeyPatch,

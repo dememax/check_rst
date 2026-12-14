@@ -858,6 +858,54 @@ def test_verified_json_reports_effective_sphinx_settings_once(
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    ("selection", "status", "errors"),
+    [
+        pytest.param(("--recursive", "--exclude", "*.rst", "docs"), 0, [], id="empty-selection"),
+        pytest.param(
+            ("docs/missing.rst",),
+            1,
+            [{"kind": "command", "message": "check_rst: docs/missing.rst: file not found"}],
+            id="early-command-failure",
+        ),
+    ],
+)
+def test_verified_json_early_envelopes_omit_sphinx_settings(
+    reader_project: Path, selection: tuple[str, ...], status: int, errors: list[dict[str, str]]
+) -> None:
+    result = _run_cli(reader_project, "check", "--format=json", *selection)
+
+    assert (result.returncode, result.stderr) == (status, "")
+    data = json.loads(result.stdout)
+    assert data["mode"] == "unavailable"
+    assert data["files"] == []
+    assert data["errors"] == errors
+    assert data["summary"]["files_checked"] == 0
+    assert data["summary"]["errors"] == len(errors)
+    assert "sphinx_settings" not in data
+
+
+@pytest.mark.integration
+def test_verified_json_report_with_finding_error_keeps_sphinx_settings(reader_project: Path) -> None:
+    (reader_project / "docs/index.rst").write_text("#########\nIndex\n#########\n\nBody.\n", encoding="utf-8")
+
+    result = _run_cli(reader_project, "check", "--format=json", "docs/index.rst")
+
+    assert (result.returncode, result.stderr) == (1, "")
+    data = json.loads(result.stdout)
+    assert data["mode"] == "verified"
+    assert data["summary"]["errors"] == 1
+    file = data["files"][0]
+    assert file["path"] == "docs/index.rst"
+    assert [(finding["severity"], finding["code"]) for finding in file["findings"]] == [("ERROR", "adornment.length")]
+    assert data["sphinx_settings"] == {
+        "config": {"path": str(reader_project / ".check_rst.toml"), "origin": "discovery"},
+        "source": {"path": str(reader_project / "docs"), "origin": "configuration"},
+        "build_dir": {"path": str(reader_project.parent / "configured-build"), "origin": "configuration"},
+    }
+
+
+@pytest.mark.integration
 def test_c_locale_text_output_escapes_unencodable_unicode_without_crashing(tmp_path: Path) -> None:
     """An uncoerced ASCII console needs display fallback for ordinary Unicode text."""
     document = tmp_path / "document.rst"

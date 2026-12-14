@@ -1538,47 +1538,50 @@ def test_verified_git_scope_keeps_line_zero_sphinx_warning_as_project_wide(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """A diagnostic with no physical line cannot be proved outside a changed hunk."""
+    monkeypatch.chdir(rst_repo)
     (rst_repo / "conf.py").write_text('project = "t"\nextensions = []\n', encoding="utf-8")
     (rst_repo / "index.rst").write_text("#######\nIndex\n#######\n", encoding="utf-8")
     _git(rst_repo, "add", ".")
     _git(rst_repo, "commit", "-m", "base")
     document = rst_repo / "new.rst"
     document.write_text("#####\nNew\n#####\n", encoding="utf-8")
-    monkeypatch.setattr(
-        "sys.argv",
-        ["check_rst.py", "--sphinx-src", str(rst_repo), "check", "--git-scope", str(document)],
-    )
 
-    with pytest.raises(SystemExit) as exc:
-        cli.main()
+    def run(*options: str) -> str:
+        monkeypatch.setattr(
+            "sys.argv",
+            [
+                "check_rst.py",
+                "--sphinx-src",
+                ".",
+                "--build-dir",
+                "_build",
+                "check",
+                "--git-scope",
+                *options,
+                document.name,
+            ],
+        )
+        with pytest.raises(SystemExit) as exc:
+            cli.main()
+        assert exc.value.code == 0
+        return capsys.readouterr().out
 
-    assert exc.value.code == 0
-    output = capsys.readouterr().out
+    output = run()
     assert "document isn't included in any toctree" in output
     assert "project-wide" in output
 
-    monkeypatch.setattr(
-        "sys.argv",
-        [
-            "check_rst.py",
-            "--sphinx-src",
-            str(rst_repo),
-            "check",
-            "--format=json",
-            "--git-scope",
-            str(document),
-        ],
-    )
-    with pytest.raises(SystemExit) as json_exit:
-        cli.main()
+    warning_text = "new.rst: document isn't included in any toctree [toc.not_included]"
+    verbose = run("--verbose")
+    assert [line for line in verbose.splitlines() if "document isn't included in any toctree" in line] == [
+        f"sphinx:0: WARNING: [sphinx.diagnostic] [project-wide] {warning_text}"
+    ]
 
-    assert json_exit.value.code == 0
-    report = json.loads(capsys.readouterr().out)
+    report = json.loads(run("--format=json"))
     warning = next(
         finding for finding in report["sphinx_findings"] if "document isn't included in any toctree" in finding["text"]
     )
     assert warning["scope"] == "project-wide"
-    assert not warning["text"].startswith("[project-wide]")
+    assert warning["text"] == warning_text
 
 
 @pytest.mark.unit
