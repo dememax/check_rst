@@ -2849,6 +2849,144 @@ def test_cli_qualified_filename_findings_keep_the_verified_contract(
     ]
 
 
+@pytest.fixture
+def verified_context_filename_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> collections.Counter[str]:
+    from sphinx.environment import BuildEnvironment
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(_helpers, "PROJECT_ROOT", tmp_path)
+    docs = tmp_path / "docs"
+    (docs / "fragments").mkdir(parents=True)
+    (docs / "conf.py").write_text('project = "test"\n', encoding="utf-8")
+    (docs / "index.rst").write_text(
+        "#######\nIndex\n#######\n\nRead guide.rst.\n\n"
+        ".. only:: html\n\n   HTML body.\n\n"
+        ".. toctree::\n\n   guide\n   fragments/topic\n\n"
+        ".. include:: fragments/note.inc\n",
+        encoding="utf-8",
+    )
+    (docs / "guide.rst").write_text("#######\nGuide\n#######\n", encoding="utf-8")
+    (docs / "fragments" / "topic.rst").write_text("#######\nTopic\n#######\n", encoding="utf-8")
+    (docs / "fragments" / "note.inc").write_text(
+        "**********\nFragment\n**********\n\n"
+        "Read guide.rst.\n\nRead ./topic.rst.\n\n"
+        ".. code-block:: text\n\n   Example.\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "check_rst",
+            "--no-config",
+            "--sphinx-src",
+            "docs",
+            "--build-dir",
+            "build",
+            "context",
+            "Index",
+            "docs/index.rst",
+        ],
+    )
+
+    counts: collections.Counter[str] = collections.Counter()
+    query_code = _reports._run_context_query.__code__
+    bare_code = _sphinx.check_bare_filenames.__code__
+    load_code = BuildEnvironment.get_doctree.__code__
+    index_code = _composition.CompositionIndex.__init__.__code__
+    shared_tree: docutils.nodes.document | None = None
+    shared_index: _composition.CompositionIndex | None = None
+    snapshots: list[tuple[str, tuple[_types.SourceProvenance | None, ...]]] = []
+    memo_sizes: list[int] = []
+    findings: list[_types.Finding] = []
+
+    def snapshot() -> None:
+        assert shared_tree is not None
+        assert shared_index is not None
+        provenance = tuple(shared_index.provenance(node) for node in shared_tree.findall())
+        snapshots.append((shared_tree.pformat(), provenance))
+        memo_sizes.append(len(shared_index._source_lines))
+
+    def observe(frame: types.FrameType, event: str, argument: object) -> None:
+        nonlocal shared_tree, shared_index
+        parent = frame.f_back
+        if parent is None or event not in {"call", "return"}:
+            return
+        caller = parent.f_code
+        # Count only the reader's initial parser-effective preparation and
+        # the filename check, leaving title proof and relationship loads out.
+        if event == "call" and caller in (query_code, bare_code):
+            if frame.f_code is load_code and frame.f_locals["docname"] == "index":
+                counts["get_doctree"] += 1
+            elif frame.f_code is index_code:
+                counts["CompositionIndex"] += 1
+        if frame.f_code is index_code and caller is query_code and event == "return":
+            shared_tree = cast("docutils.nodes.document", frame.f_locals["doctree"])
+            shared_index = cast("_composition.CompositionIndex", frame.f_locals["self"])
+            snapshot()
+        elif frame.f_code is bare_code and caller is query_code:
+            snapshot()
+            if event == "return":
+                findings.extend(cast("list[_types.Finding]", argument))
+
+    previous_profile = sys.getprofile()
+    sys.setprofile(observe)
+    try:
+        with pytest.raises(SystemExit) as exc:
+            cli.main()
+    finally:
+        sys.setprofile(previous_profile)
+    snapshot()
+
+    assert exc.value.code == 0
+    assert len(snapshots) == 4
+    assert all(state == snapshots[0] for state in snapshots[1:])
+    assert memo_sizes[0] == 0 < memo_sizes[1] == memo_sizes[2] == memo_sizes[3]
+    assert [(finding.source, finding.code, finding.fixable) for finding in findings] == [
+        (None, "reference.bare-filename", False),
+        ("docs/fragments/note.inc", "reference.bare-filename", False),
+        ("docs/fragments/note.inc", "reference.bare-filename", False),
+    ]
+    bare = "5: WARNING: guide.rst mentioned as plain text — did you mean a :doc:/:ref: cross-reference? "
+    bare += "possible target(s): 'guide'"
+    qualified = (
+        "7: WARNING: ./topic.rst mentioned as plain text — did you mean a :doc:/:ref: cross-reference? "
+        "possible target(s): 'fragments/topic'"
+    )
+    assert [str(finding) for finding in findings] == [bare, bare, qualified]
+    output = capsys.readouterr()
+    assert [line for line in output.out.splitlines() if ": WARNING: " in line] == [f"  {bare}"]
+    assert output.err == ""
+    return counts
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("operation", ["get_doctree", "CompositionIndex"])
+def test_verified_context_bare_filename_check_reuses_parser_effective_inputs(
+    verified_context_filename_work: collections.Counter[str], operation: str
+) -> None:
+    assert verified_context_filename_work[operation] == 1
+
+
+@pytest.mark.unit
+def test_bare_filenames_uses_document_without_sphinx_doctree_loader(tmp_path: Path) -> None:
+    path = tmp_path / "index.rst"
+    path.write_text("#######\nIndex\n#######\n\nRead guide.rst.\n", encoding="utf-8")
+    doc = _document.Document(path, tmp_path)
+    env = cast("sphinx.environment.BuildEnvironment", types.SimpleNamespace(found_docs={"index", "guide"}))
+
+    assert _sphinx.check_bare_filenames(env, "index", doc) == [
+        _types.Finding(
+            5,
+            _types.Severity.WARNING,
+            "guide.rst mentioned as plain text — did you mean a :doc:/:ref: cross-reference? possible target(s): 'guide'",
+            code=_types.FindingCode.REFERENCE_BARE_FILENAME,
+        )
+    ]
+
+
 @pytest.mark.integration
 def test_bare_filenames_skips_literal_block_content(tmp_path: Path) -> None:
     env = _build_multi_file_env(
