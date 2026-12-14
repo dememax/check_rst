@@ -9,11 +9,14 @@ import contextlib
 import dataclasses
 import os
 import pathlib
+from bisect import bisect_left, bisect_right
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
     from typing import TextIO
+
+    from ._types import SourceProvenance
 
 
 from ._helpers import HIERARCHY
@@ -303,7 +306,9 @@ def _print_outline_entries(
     n_includes = 0
     n_include_cycles = 0
     n_conditionals = 0
+    nested_lines: collections.defaultdict[SourceProvenance | None, dict[str, list[int]]] = collections.defaultdict(dict)
     for entry in entries:
+        nested_kind: str | None = None
         if isinstance(entry, OutlineEntry):
             # Cross-file headings (entry.docname set) are excluded from
             # THIS file's own levels: legend — they carry another
@@ -323,6 +328,7 @@ def _print_outline_entries(
                     used_chars.add(entry.char)
                 level_counts[entry.depth] = level_counts.get(entry.depth, 0) + 1
         elif isinstance(entry, ToctreeEntry):
+            nested_kind = "toctree"
             if entry.cycle is not None:
                 n_cycles += 1
             else:
@@ -336,20 +342,34 @@ def _print_outline_entries(
             n_conditionals += 1
         elif isinstance(entry, CodeBlockEntry):
             n_code += 1
+            nested_kind = "code block"
         elif isinstance(entry, BlockQuoteEntry):
             n_quotes += 1
+            nested_kind = "blockquote"
         elif isinstance(entry, TableEntry):
             n_tables += 1
+            nested_kind = "table"
         elif isinstance(entry, AdmonitionEntry):
             n_admonitions += 1
+            nested_kind = "admonition"
         elif isinstance(entry, CommentEntry):
             n_comments += 1
+            nested_kind = "comment"
         elif isinstance(entry, ListEntry) and (entry.item_count is not None or entry.kind == "definition"):
             # Count the list as one unit (container, or a standalone
             # definition item) — never its individual bullet/enumerated
             # items, the same convention as a table counting once, not
             # once per row.
             n_lists += 1
+            nested_kind = "list"
+        if nested_kind is not None:
+            nested_lines[entry.provenance].setdefault(nested_kind, []).append(entry.lineno)
+
+    # Merged entries can interleave sources and repeat line numbers. Sort
+    # each exact provenance/category bucket and keep every occurrence.
+    for by_kind in nested_lines.values():
+        for positions in by_kind.values():
+            positions.sort()
     if level_styles:
         total_sections = sum(level_counts.values())
         next_free = next((char for char in HIERARCHY if char not in used_chars), None)
@@ -404,6 +424,7 @@ def _print_outline_entries(
             block_parts.append(f"{n_conditionals} {_plural(n_conditionals, 'conditional')}")
         print(f"  blocks: {', '.join(block_parts)}")
 
+    nested_kinds = ("code block", "blockquote", "table", "admonition", "comment", "toctree", "list")
     for entry in shown:
         if isinstance(entry, OutlineEntry):
             # Cumulative — everything anywhere in this section's line range,
@@ -423,75 +444,13 @@ def _print_outline_entries(
             # and toctrees), so nested counts are skipped entirely rather
             # than computed wrong.
             extra: list[str] = []
-            if entry.docname is None:
+            if entry.docname is None and (section_lines := nested_lines.get(entry.provenance)) is not None:
                 section_end = max(entry.end, entry.lineno)
-                nested_code = sum(
-                    1
-                    for e in entries
-                    if isinstance(e, CodeBlockEntry)
-                    and e.provenance == entry.provenance
-                    and entry.lineno <= e.lineno <= section_end
-                )
-                nested_quotes = sum(
-                    1
-                    for e in entries
-                    if isinstance(e, BlockQuoteEntry)
-                    and e.provenance == entry.provenance
-                    and entry.lineno <= e.lineno <= section_end
-                )
-                nested_tables = sum(
-                    1
-                    for e in entries
-                    if isinstance(e, TableEntry)
-                    and e.provenance == entry.provenance
-                    and entry.lineno <= e.lineno <= section_end
-                )
-                nested_admonitions = sum(
-                    1
-                    for e in entries
-                    if isinstance(e, AdmonitionEntry)
-                    and e.provenance == entry.provenance
-                    and entry.lineno <= e.lineno <= section_end
-                )
-                nested_comments = sum(
-                    1
-                    for e in entries
-                    if isinstance(e, CommentEntry)
-                    and e.provenance == entry.provenance
-                    and entry.lineno <= e.lineno <= section_end
-                )
-                nested_lists = sum(
-                    1
-                    for e in entries
-                    if isinstance(e, ListEntry)
-                    and e.provenance == entry.provenance
-                    and (e.item_count is not None or e.kind == "definition")
-                    and entry.lineno <= e.lineno <= section_end
-                )
-                nested_toctrees = sum(
-                    1
-                    for e in entries
-                    if isinstance(e, ToctreeEntry)
-                    and e.provenance == entry.provenance
-                    and entry.lineno <= e.lineno <= section_end
-                )
-            else:
-                nested_code = nested_quotes = nested_tables = 0
-                nested_admonitions = nested_comments = nested_lists = nested_toctrees = 0
-            if nested_code:
-                extra.append(f"{nested_code} {_plural(nested_code, 'code block')}")
-            if nested_quotes:
-                extra.append(f"{nested_quotes} {_plural(nested_quotes, 'blockquote')}")
-            if nested_tables:
-                extra.append(f"{nested_tables} {_plural(nested_tables, 'table')}")
-            if nested_admonitions:
-                extra.append(f"{nested_admonitions} {_plural(nested_admonitions, 'admonition')}")
-            if nested_comments:
-                extra.append(f"{nested_comments} {_plural(nested_comments, 'comment')}")
-            if nested_toctrees:
-                extra.append(f"{nested_toctrees} {_plural(nested_toctrees, 'toctree')}")
-            if nested_lists:
-                extra.append(f"{nested_lists} {_plural(nested_lists, 'list')}")
+                for kind in nested_kinds:
+                    if (line_numbers := section_lines.get(kind)) is not None:
+                        count = bisect_right(line_numbers, section_end) - bisect_left(line_numbers, entry.lineno)
+                        if count:
+                            extra.append(f"{count} {_plural(count, kind)}")
             print(f"  {entry.formatted(extra)}")
         else:
             print(f"  {entry}")
