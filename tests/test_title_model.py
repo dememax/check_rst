@@ -676,6 +676,74 @@ _PUNCTUATION_HIERARCHY = textwrap.dedent("""\
     """)
 _PUNCTUATION_HIERARCHY_TREE = ((1, "Document"), (2, "::"), (3, "Child"), (2, "Sibling"))
 
+_PUNCTUATION_HIERARCHY_SCOPED = textwrap.dedent("""\
+    ##########
+    Document
+    ##########
+
+    ::
+    **
+
+    -------
+    Child
+    -------
+
+    Sibling
+    *******
+    """)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("source", "ranges", "lineno", "text"),
+    [
+        pytest.param(
+            _PUNCTUATION_HIERARCHY,
+            None,
+            5,
+            "adornment '=' is this document's level 2, but hierarchy level 2 is '*' — established nesting depth "
+            "must follow the hierarchy from '#' down. This requires remapping '=' to '*' and adding an overline. "
+            "Structural fixes for this file are refused because of a short punctuation title",
+            id="remap-punctuation-title-with-overline",
+        ),
+        pytest.param(
+            _PUNCTUATION_HIERARCHY,
+            None,
+            8,
+            "adornment '-' is this document's level 3, but hierarchy level 3 is '=' — established nesting depth "
+            "must follow the hierarchy from '#' down. This requires remapping '-' to '=' and adding an overline. "
+            "Structural fixes for this file are refused because of a short punctuation title",
+            id="remap-other-title-with-overline",
+        ),
+        pytest.param(
+            _PUNCTUATION_HIERARCHY_SCOPED,
+            [(11, 12)],
+            5,
+            "underline-only '*' titles are this document's level 2, but the hierarchy's level-2 style is '*' "
+            "with an overline. Structural fixes for this file are refused because of a short punctuation title",
+            id="overline-without-remap",
+        ),
+        pytest.param(
+            _PUNCTUATION_HIERARCHY_SCOPED,
+            [(11, 12)],
+            9,
+            "adornment '-' is this document's level 3, but hierarchy level 3 is '=' — established nesting depth "
+            "must follow the hierarchy from '#' down. This requires remapping '-' to '='. "
+            "Structural fixes for this file are refused because of a short punctuation title",
+            id="remap-existing-overline",
+        ),
+    ],
+)
+def test_hierarchy_findings_describe_file_wide_short_punctuation_refusal(
+    source: str, ranges: list[tuple[int, int]] | None, lineno: int, text: str
+) -> None:
+    findings = _formatting.hierarchy_findings(source.splitlines(), ranges)
+    result = next(finding for finding in findings if finding.lineno == lineno and finding.code == "hierarchy.order")
+
+    assert (result.severity, result.fixable) == ("ERROR", False)
+    assert result.text == text
+
+
 _ONE_CHARACTER_LETTER_HIERARCHY = textwrap.dedent("""\
     Doc
     ===

@@ -185,10 +185,12 @@ def test_reader_help_names_include_context_refusals(
 ) -> None:
     """CR-43 changes reader status 1, so concise help must not preserve the
     old promise that only validation or query resolution controls it."""
+    monkeypatch.setenv("COLUMNS", "80")
     _code, outline = _run(monkeypatch, capsys, "outline", "--help")
     _code, context = _run(monkeypatch, capsys, "context", "--help")
 
-    assert "include contexts disagree or cannot be judged" in " ".join(outline.split())
+    assert len(outline.splitlines()) <= 59
+    assert "Outline exits 1 if include contexts disagree or cannot be judged." in " ".join(outline.split())
     assert "include contexts disagree or cannot be judged" in " ".join(context.split())
 
 

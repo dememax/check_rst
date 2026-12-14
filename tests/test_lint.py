@@ -710,18 +710,18 @@ def test_directives_bold_opener_default_shows_actual_text(tmp_path: Path) -> Non
     19-finding review pass.  Every OTHER directive finding already does
     this by default (rubric shows its own text, the mistyped-directive
     warning shows the actual name) — bold was the inconsistent one."""
-    p = _rst(tmp_path, "**Memory layout.** Zephyr stores the kernel state here.\n")
+    p = _rst(tmp_path, "**Memory\nlayout.** This section explains\nthe architecture.\n")
     violations = _lint.check_directives(p, True)
-    assert any("Memory layout" in v for v in violations)
+    assert [finding.text for finding in violations] == ["bold paragraph opener 'Memory layout.'"]
 
 
 @pytest.mark.integration
 def test_directives_standalone_bold_default_shows_actual_text(tmp_path: Path) -> None:
     """Same fix, the other bold-as-heading shape (nothing else in the
     paragraph)."""
-    p = _rst(tmp_path, "**Section Heading**\n\nSome text.\n")
+    p = _rst(tmp_path, "**Section\nHeading**\n\nSome text.\n")
     violations = _lint.check_directives(p, True)
-    assert any("Section Heading" in v for v in violations)
+    assert [finding.text for finding in violations] == ["standalone bold line 'Section Heading'"]
 
 
 @pytest.mark.integration
@@ -835,10 +835,9 @@ def test_directives_multiline_rubric_verbose_stays_on_one_output_line(
 @pytest.mark.integration
 def test_directives_bold_standalone_verbose_shows_text(tmp_path: Path) -> None:
     """Verbose standalone-bold findings must include the actual bold text."""
-    p = _rst(tmp_path, "**Section Heading**\n\nSome text.\n")
+    p = _rst(tmp_path, "**Section\nHeading**\n\nSome text.\n")
     violations = _lint.check_directives(p, True, True)
-    assert violations
-    assert any("Section Heading" in v for v in violations)
+    assert [finding.text for finding in violations] == ["standalone bold line 'Section Heading' (no enclosing section)"]
 
 
 @pytest.mark.integration
@@ -856,15 +855,15 @@ def test_directives_bold_opener_verbose_shows_text_preview_and_section(
         Inner
         -----
 
-        **Overview** This section explains the architecture.
+        **Memory
+        layout.** This section explains
+        the architecture.
         """,
     )
     violations = _lint.check_directives(p, True, True)
-    assert violations
-    opener = next(v for v in violations if "bold paragraph opener" in v)
-    assert "Overview" in opener
-    assert "This section explains the architecture" in opener
-    assert "Inner" in opener
+    assert [finding.text for finding in violations] == [
+        "bold paragraph opener 'Memory layout.' followed by 'This section explains the architecture.' in section 'Inner'"
+    ]
 
 
 @pytest.mark.integration
