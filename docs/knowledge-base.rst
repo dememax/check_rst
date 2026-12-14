@@ -109,7 +109,7 @@ Sphinx can also read Markdown through `MyST Parser`_.
 RST conversion of Markdown. Edit the Markdown source in its own format.
 
 .. _Sphinx documentation: https://www.sphinx-doc.org/en/master/
-.. _Obsidian documentation: https://help.obsidian.md/
+.. _Obsidian documentation: https://obsidian.md/help/
 .. _MyST Parser: https://myst-parser.readthedocs.io/
 
 ************************
